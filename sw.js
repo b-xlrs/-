@@ -1,4 +1,4 @@
-const VERSION = 'noor-v1';
+const VERSION = 'noor-v2';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'js/app.js', 'js/lib/adhan.umd.min.js',
   'data/quran.json', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png'

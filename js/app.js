@@ -266,9 +266,11 @@ async function route() {
   if (h === '#/' || h === '#') { fn = () => viewToday(root); }
   else if (h === '#/quran') { tab = 'quran'; fn = () => viewQuran(root); }
   else if ((m = h.match(/^#\/surah\/(\d+)(?:\/(\d+))?$/))) { tab = 'quran'; fn = () => viewSurah(root, +m[1], m[2] ? +m[2] : 0); }
+  else if (h === '#/calendar') { tab = 'calendar'; fn = () => viewCalendar(root); }
   else if (h === '#/qibla') { tab = 'qibla'; fn = () => viewQibla(root); }
-  else if (h === '#/tasbih') { tab = 'tasbih'; fn = () => viewTasbih(root); }
-  else if (h === '#/settings') { tab = 'settings'; fn = () => viewSettings(root); }
+  else if (h === '#/more') { tab = 'more'; fn = () => viewMore(root); }
+  else if (h === '#/tasbih') { tab = 'more'; fn = () => viewTasbih(root); }
+  else if (h === '#/settings') { tab = 'more'; fn = () => viewSettings(root); }
   else { location.hash = '#/'; return; }
 
   $$('#tabs a').forEach(a => {
@@ -309,6 +311,12 @@ function ringSVG(T) {
   </svg>`;
 }
 
+function occStrip() {
+  const x = upcomingOccasions(1)[0];
+  if (!x || x.days > 45) return '';
+  return `<a class="occ-strip ${x.days === 0 ? 'now' : ''}" href="#/calendar"><span>${x.name}</span><span class="when">${whenLabel(x.days)}</span></a>`;
+}
+
 async function viewToday(root) {
   const now0 = new Date();
   const T = calc(now0);
@@ -332,6 +340,7 @@ async function viewToday(root) {
       <div><div class="hijri">${hijri}</div><div class="greg">${greg}</div></div>
       <button class="loc-chip" id="loc-chip" type="button">${loc.n}</button>
     </div>
+    ${occStrip()}
     ${loc.fallback ? `<div class="notice"><span>الأوقات الحالية حسب ${loc.n}. حدّد موقعك للحصول على أوقات دقيقة.</span>
       <button class="btn small primary" id="geo" type="button">استخدم موقعي</button></div>` : ''}
     <div class="sun-wrap">${ringSVG(T)}
@@ -638,6 +647,176 @@ async function viewSurah(root, n, focusAyah) {
 }
 
 /* =====================================================================
+   Hijri calendar + occasions
+   ===================================================================== */
+const HIJRI_NUM = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { day: 'numeric', month: 'numeric', year: 'numeric' });
+function hparts(d) {
+  const o = {};
+  for (const p of HIJRI_NUM.formatToParts(d)) if (p.type === 'day' || p.type === 'month' || p.type === 'year') o[p.type] = +p.value;
+  return { d: o.day, m: o.month, y: o.year };
+}
+const noon = d => new Date(d.getFullYear(), d.getMonth(), d.getDate(), 12);
+const sameDay = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+
+/* m = hijri month, d = hijri day. up: shown in "upcoming"; major: highlighted in the grid */
+const OCCASIONS = [
+  { m: 1, d: 1, n: 'رأس السنة الهجرية', up: 1, major: 1 },
+  { m: 1, d: 9, n: 'تاسوعاء', up: 1 },
+  { m: 1, d: 10, n: 'يوم عاشوراء', up: 1 },
+  { m: 3, d: 12, n: 'المولد النبوي الشريف', up: 1, major: 1 },
+  { m: 7, d: 27, n: 'ليلة الإسراء والمعراج', up: 1 },
+  { m: 8, d: 15, n: 'ليلة النصف من شعبان', up: 1 },
+  { m: 9, d: 1, n: 'أول رمضان', up: 1, major: 1 },
+  { m: 9, d: 27, n: 'ليلة السابع والعشرين من رمضان', up: 1 },
+  { m: 10, d: 1, n: 'عيد الفطر', up: 1, major: 1 },
+  { m: 12, d: 9, n: 'يوم عرفة', up: 1, major: 1 },
+  { m: 12, d: 10, n: 'عيد الأضحى', up: 1, major: 1 },
+  { m: 12, d: 11, n: 'أيام التشريق' },
+  { m: 12, d: 12, n: 'أيام التشريق' },
+  { m: 12, d: 13, n: 'أيام التشريق' }
+];
+const occOf = h => OCCASIONS.find(o => o.m === h.m && o.d === h.d) || null;
+const isWhiteDay = h => h.d >= 13 && h.d <= 15;
+
+let _upcoming = { key: '', list: [] };
+function upcomingOccasions(limit = 5) {
+  const today = noon(new Date());
+  const key = dayKey(today);
+  if (_upcoming.key !== key) {
+    const list = [];
+    for (let i = 0; i <= 400 && list.length < 8; i++) {
+      const d = addDays(today, i);
+      const o = occOf(hparts(d));
+      if (o && o.up) list.push({ date: d, name: o.n, days: i, major: !!o.major });
+    }
+    _upcoming = { key, list };
+  }
+  return _upcoming.list.slice(0, limit);
+}
+const whenLabel = days => days === 0 ? 'اليوم' : days === 1 ? 'غدًا' : days === 2 ? 'بعد يومين' : days <= 10 ? `بعد ${AR(days)} أيام` : `بعد ${AR(days)} يومًا`;
+
+function hijriMonthStart(offset) {
+  const today = noon(new Date());
+  let first = addDays(today, -(hparts(today).d - 1));
+  for (let i = 0; i < offset; i++) {
+    let d = addDays(first, 28);
+    while (hparts(d).d !== 1) d = addDays(d, 1);
+    first = d;
+  }
+  for (let i = 0; i > offset; i--) {
+    const d = addDays(first, -1);
+    first = addDays(d, -(hparts(d).d - 1));
+  }
+  return first;
+}
+
+function viewCalendar(root) {
+  let offset = 0;
+  let selected = noon(new Date());
+  const today = noon(new Date());
+  const WD = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
+  const hMonthYear = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { month: 'long', year: 'numeric' });
+  const hFull = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const gFull = new Intl.DateTimeFormat('ar', { day: 'numeric', month: 'long', year: 'numeric' });
+  const gMonth = new Intl.DateTimeFormat('ar', { month: 'long', year: 'numeric' });
+
+  root.innerHTML = `<div class="stack">
+    <h1>التقويم الهجري</h1>
+    <div class="cal-head">
+      <button class="btn small" id="cal-prev" aria-label="الشهر السابق">›</button>
+      <div class="cal-title"><strong id="cal-h"></strong><span id="cal-g" class="muted"></span></div>
+      <button class="btn small" id="cal-next" aria-label="الشهر التالي">‹</button>
+    </div>
+    <div class="card cal-card">
+      <div class="cal-wd">${WD.map(w => `<span>${w.slice(0, w === 'الأحد' || w === 'الأربعاء' ? 3 : 2)}</span>`).join('')}</div>
+      <div class="cal-grid" id="cal-grid"></div>
+      <div class="cal-legend"><span><i class="dot major"></i>مناسبة</span><span><i class="dot white"></i>الأيام البيض</span><span><i class="dot ram"></i>رمضان</span></div>
+    </div>
+    <button class="btn small" id="cal-today" type="button" hidden>العودة إلى اليوم</button>
+    <div class="card stack" id="cal-day"></div>
+    <section><h2 class="sec">المناسبات القادمة</h2><ul class="occ-list" id="cal-up"></ul></section>
+    <p class="muted" style="font-size:13px;margin:0">التاريخ حسب تقويم أم القرى، وقد يختلف يومًا واحدًا عن إعلان رؤية الهلال في بلدك.</p>
+  </div>`;
+
+  function renderGrid() {
+    const first = hijriMonthStart(offset);
+    const days = [];
+    let d = first;
+    do { days.push(d); d = addDays(d, 1); } while (hparts(d).d !== 1);
+    const mid = days[Math.floor(days.length / 2)];
+    $('#cal-h').textContent = hMonthYear.format(mid);
+    const g1 = gMonth.format(days[0]), g2 = gMonth.format(days[days.length - 1]);
+    $('#cal-g').textContent = g1 === g2 ? g1 : `${g1} – ${g2}`;
+    $('#cal-today').hidden = offset === 0 && sameDay(selected, today);
+
+    const lead = (first.getDay() + 1) % 7; // Saturday-first week
+    let html = '<i></i>'.repeat(lead);
+    for (const day of days) {
+      const h = hparts(day);
+      const o = occOf(h);
+      const cls = ['day'];
+      if (sameDay(day, today)) cls.push('today');
+      if (sameDay(day, selected)) cls.push('sel');
+      if (o && o.major) cls.push('major');
+      else if (o) cls.push('occ');
+      if (h.m === 9) cls.push('ram');
+      if (isWhiteDay(h)) cls.push('white');
+      if (day.getDay() === 5) cls.push('fri');
+      html += `<button class="${cls.join(' ')}" data-t="${+day}" aria-label="${hFull.format(day)}"><b>${AR(h.d)}</b><small>${day.getDate()}</small></button>`;
+    }
+    $('#cal-grid').innerHTML = html;
+  }
+
+  function renderDay() {
+    const h = hparts(selected);
+    const o = occOf(h);
+    const T = calc(selected);
+    const tags = [];
+    if (o) tags.push(`<span class="tag major">${o.n}</span>`);
+    if (h.m === 9) tags.push('<span class="tag">شهر رمضان</span>');
+    if (isWhiteDay(h)) tags.push('<span class="tag">من الأيام البيض، يُستحب صيامها</span>');
+    if (selected.getDay() === 1 || selected.getDay() === 4) tags.push('<span class="tag">يوم اثنين أو خميس، يُستحب صيامه</span>');
+    $('#cal-day').innerHTML = `
+      <div><div class="day-h">${hFull.format(selected)}</div><div class="muted">${gFull.format(selected)}</div></div>
+      ${tags.length ? `<div class="tags">${tags.join('')}</div>` : ''}
+      <ul class="times mini">${PRAYERS.map(p => `<li><span>${p.n}</span><span class="t">${fmtTime(T[p.k])}</span></li>`).join('')}</ul>
+      <div class="muted" style="font-size:13px">المواقيت حسب ${loc.n}</div>`;
+  }
+
+  function renderUpcoming() {
+    const list = upcomingOccasions(5);
+    $('#cal-up').innerHTML = list.map(x => `<li class="${x.major ? 'major' : ''}">
+      <div><strong>${x.name}</strong><div class="muted">${gFull.format(x.date)}</div></div>
+      <span class="when">${whenLabel(x.days)}</span></li>`).join('');
+  }
+
+  $('#cal-prev').onclick = () => { offset--; renderGrid(); };
+  $('#cal-next').onclick = () => { offset++; renderGrid(); };
+  $('#cal-today').onclick = () => { offset = 0; selected = today; renderGrid(); renderDay(); };
+  $('#cal-grid').addEventListener('click', e => {
+    const b = e.target.closest('.day');
+    if (!b) return;
+    selected = noon(new Date(+b.dataset.t));
+    renderGrid(); renderDay();
+  });
+  renderGrid(); renderDay(); renderUpcoming();
+}
+
+/* =====================================================================
+   View: More
+   ===================================================================== */
+function viewMore(root) {
+  root.innerHTML = `<div class="stack">
+    <h1>المزيد</h1>
+    <a class="more-item" href="#/tasbih"><span class="mi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/></svg></span>
+      <span><strong>التسبيح</strong><span class="muted">عدّاد أذكار بأهداف</span></span></a>
+    <a class="more-item" href="#/settings"><span class="mi"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span>
+      <span><strong>الإعدادات</strong><span class="muted">الموقع، طريقة الحساب، الأذان، القارئ، المظهر</span></span></a>
+    <p class="muted" style="font-size:13px">نُور: القرآن الكريم ومواقيت الصلاة والأذان والتقويم الهجري والقبلة والتسبيح.</p>
+  </div>`;
+}
+
+/* =====================================================================
    View: Qibla
    ===================================================================== */
 function viewQibla(root) {
@@ -726,6 +905,7 @@ function viewTasbih(root) {
   const targetOf = i => st.target || DHIKR[i].target;
 
   root.innerHTML = `<div class="stack">
+    <a class="back" href="#/more">‹ المزيد</a>
     <h1>التسبيح</h1>
     <div class="chips" id="dhikr-chips" role="group" aria-label="اختيار الذكر"></div>
     <div class="dhikr-text" id="dhikr-text"></div>
@@ -777,6 +957,7 @@ function viewSettings(root) {
   const cityOpts = CITIES.map((c, i) => `<option value="${i}">${c.n}</option>`).join('');
 
   root.innerHTML = `<div class="stack">
+    <a class="back" href="#/more">‹ المزيد</a>
     <h1>الإعدادات</h1>
 
     <section class="card set-group">

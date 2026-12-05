@@ -286,3 +286,63 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
   box-shadow: 0 8px 28px rgba(0, 0, 0, .3);
 }
 .adhan-bar .btn { background: var(--accent-ink); color: var(--accent); border-color: transparent; }
+
+/* ---------- back link, more ---------- */
+.back { color: var(--muted); text-decoration: none; font-size: 14px; align-self: flex-start; padding: 4px 0; }
+.more-item {
+  display: flex; align-items: center; gap: 14px; text-decoration: none;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 14px 16px;
+}
+.more-item > span:last-child { display: flex; flex-direction: column; }
+.more-item .mi { width: 44px; height: 44px; border-radius: 12px; background: var(--surface-2); display: grid; place-items: center; color: var(--accent); flex: none; }
+.more-item svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---------- occasion strip (Today) ---------- */
+.occ-strip {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; text-decoration: none;
+  border: 1px solid var(--accent); border-radius: 14px; padding: 10px 14px; font-weight: 500;
+}
+.occ-strip.now { background: var(--accent); color: var(--accent-ink); }
+.when { color: var(--accent); font-size: 14px; white-space: nowrap; }
+.occ-strip.now .when { color: inherit; }
+
+/* ---------- calendar ---------- */
+.cal-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.cal-head .btn { width: 44px; font-size: 20px; padding: 0; }
+.cal-title { text-align: center; display: flex; flex-direction: column; line-height: 1.4; }
+.cal-title strong { font-size: 20px; }
+.cal-title span { font-size: 13px; }
+.cal-card { padding: 12px 8px; }
+.cal-wd, .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.cal-wd span { text-align: center; font-size: 12px; color: var(--muted); padding: 4px 0 8px; }
+.cal-grid i { display: block; }
+.day {
+  position: relative; aspect-ratio: 1; min-height: 44px; border: 1.5px solid transparent; border-radius: 12px;
+  background: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+  line-height: 1.15;
+}
+.day b { font-size: 17px; font-weight: 500; }
+.day small { font-size: 10.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.day.fri b { color: var(--accent); }
+.day.ram { background: color-mix(in srgb, var(--sage) 16%, transparent); }
+.day.white small::after { content: ''; display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--text); opacity: .55; margin-inline-start: 4px; }
+.day.occ::after, .day.major::after { content: ''; position: absolute; top: 5px; inset-inline-end: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.day.major { border-color: var(--accent); }
+.day.today { background: var(--accent); color: var(--accent-ink); }
+.day.today small, .day.today b { color: inherit; }
+.day.sel:not(.today) { border-color: var(--text); }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; padding: 10px 4px 2px; font-size: 12.5px; color: var(--muted); }
+.cal-legend .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-inline-end: 6px; vertical-align: -1px; }
+.dot.major { background: var(--accent); }
+.dot.white { background: var(--text); opacity: .55; width: 6px !important; height: 6px !important; margin-inline-end: 8px !important; }
+.dot.ram { background: color-mix(in srgb, var(--sage) 45%, transparent); }
+.day-h { font-size: 19px; font-weight: 600; }
+.tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.tag { font-size: 13px; border: 1px solid var(--line); border-radius: 999px; padding: 3px 12px; color: var(--muted); }
+.tag.major { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+.times.mini { margin: 0; }
+.times.mini li { padding: 9px 2px; }
+.times.mini .t { font-size: 16px; }
+.occ-list { list-style: none; margin: 0; padding: 0; }
+.occ-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 2px; border-bottom: 1px solid var(--line); }
+.occ-list li.major strong { color: var(--accent); }
