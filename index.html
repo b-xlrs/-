@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>نُور – القرآن ومواقيت الصلاة</title>
+<meta name="description" content="القرآن الكريم بالصوت، مواقيت الصلاة، الأذان، القبلة والتسبيح في تطبيق واحد.">
+<meta name="theme-color" content="#0C1A29">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<main id="view" tabindex="-1"></main>
+
+<div id="player" hidden>
+  <div class="pl-info"><strong id="pl-title"></strong><span id="pl-sub"></span></div>
+  <div class="pl-btns">
+    <button id="pl-prev" aria-label="الآية السابقة">⏮</button>
+    <button id="pl-play" class="main" aria-label="تشغيل">▶</button>
+    <button id="pl-next" aria-label="الآية التالية">⏭</button>
+    <button id="pl-bm" aria-label="حفظ الآية">☆</button>
+    <button id="pl-copy" aria-label="نسخ الآية">⧉</button>
+    <button id="pl-close" aria-label="إغلاق">✕</button>
+  </div>
+</div>
+
+<nav id="tabs" aria-label="التنقل الرئيسي">
+  <a href="#/" data-tab="today"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg><span>اليوم</span></a>
+  <a href="#/quran" data-tab="quran"><svg viewBox="0 0 24 24"><path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v13c-3-1-6-1-8 1-2-2-5-2-8-1z"/><path d="M12 6v13"/></svg><span>القرآن</span></a>
+  <a href="#/qibla" data-tab="qibla"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg><span>القبلة</span></a>
+  <a href="#/tasbih" data-tab="tasbih"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/></svg><span>التسبيح</span></a>
+  <a href="#/settings" data-tab="settings"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg><span>الإعدادات</span></a>
+</nav>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="js/lib/adhan.umd.min.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
