@@ -129,10 +129,12 @@ const DEFAULTS = {
   fontSize: 30,
   bism: true,
   continueSurah: false,
-  theme: 'auto'
+  theme: 'dark',
+  themeV: 2
 };
 const S = Object.assign({}, DEFAULTS, store.get('settings', {}));
 S.adhan = Object.assign({}, DEFAULTS.adhan, S.adhan);
+if (S.themeV !== 2) { S.theme = 'dark'; S.themeV = 2; }
 const saveS = () => store.set('settings', S);
 
 let loc = store.get('loc', null);
@@ -148,7 +150,7 @@ function applyTheme() {
   const r = document.documentElement;
   if (S.theme === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', S.theme);
   const dark = S.theme === 'dark' || (S.theme === 'auto' && !matchMedia('(prefers-color-scheme: light)').matches);
-  $('meta[name="theme-color"]').setAttribute('content', dark ? '#0C1A29' : '#F2F5F6');
+  $('meta[name="theme-color"]').setAttribute('content', dark ? '#082824' : '#E8EEE8');
 }
 function applyFont() { document.documentElement.style.setProperty('--q-size', S.fontSize + 'px'); }
 
@@ -943,7 +945,7 @@ function viewReciters(root) {
   function paintList() {
     $('#rec-list').innerHTML = Object.entries(RECITERS).map(([k, name], i) => `
       <article class="rec ${k === S.reciter ? 'on' : ''}" data-k="${k}">
-        <div class="rec-av" style="--hs:${i * 37}" aria-hidden="true">${initial(name)}</div>
+        <div class="rec-av" style="--hs:${(i % 5) * 5}" aria-hidden="true">${initial(name)}</div>
         <div><h3>${name}</h3><p>${RECITER_INFO[k] || ''}</p></div>
         <div class="rec-btns">
           <button class="btn small" data-act="sample" type="button">▶ عيّنة</button>

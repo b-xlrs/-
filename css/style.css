@@ -1,25 +1,23 @@
 /* =====================================================================
    نُور – design tokens
-   The whole app takes its colour from the sky: the accent and the tint
-   of the surfaces follow the current prayer period (data-phase on <html>).
+   Palette taken from the emblem: deep green field + sand-gold eagle.
+   The eagle itself is the app-wide background (body::before, a mask).
    ===================================================================== */
 :root {
-  --bh: 224;               /* surface hue */
-  --ah: 232;               /* accent hue */
-  --as: 85%;               /* accent saturation */
-  --ad: 72%;               /* accent lightness (dark theme) */
-
-  --bg: hsl(var(--bh) 26% 7%);
-  --surface: hsl(var(--bh) 22% 11.5%);
-  --surface-2: hsl(var(--bh) 20% 16.5%);
-  --text: #EEF0F4;
-  --muted: hsl(var(--bh) 14% 69%);
-  --accent: hsl(var(--ah) var(--as) var(--ad));
-  --accent-ink: hsl(var(--bh) 40% 8%);
-  --accent-soft: hsl(var(--ah) var(--as) var(--ad) / .14);
-  --line: hsl(var(--bh) 30% 80% / .11);
+  --bg: #082824;
+  --bg-glow: rgba(34, 98, 86, .55);
+  --surface: rgba(17, 60, 54, .66);
+  --surface-2: rgba(36, 92, 82, .5);
+  --surface-solid: #0D332E;
+  --text: #EEE9DA;
+  --muted: #A5B4A8;
+  --accent: #CDB982;
+  --accent-ink: #082824;
+  --accent-soft: rgba(205, 185, 130, .14);
+  --line: rgba(184, 168, 120, .2);
   --sage: #7FB8A4;
   --night: var(--surface-2);
+  --eagle: rgba(205, 185, 130, .12);
 
   --ui: 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, system-ui, sans-serif;
   --display: 'Reem Kufi', 'IBM Plex Sans Arabic', 'Segoe UI', sans-serif;
@@ -32,40 +30,37 @@
   color-scheme: dark;
 }
 
-/* phase -> hue / accent */
-:root[data-phase="night"]     { --bh: 226; --ah: 232; --as: 88%; --ad: 74%; }
-:root[data-phase="dawn"]      { --bh: 252; --ah: 270; --as: 72%; --ad: 75%; }
-:root[data-phase="morning"]   { --bh: 214; --ah: 28;  --as: 94%; --ad: 62%; }
-:root[data-phase="noon"]      { --bh: 202; --ah: 184; --as: 72%; --ad: 52%; }
-:root[data-phase="afternoon"] { --bh: 212; --ah: 41;  --as: 92%; --ad: 58%; }
-:root[data-phase="sunset"]    { --bh: 262; --ah: 12;  --as: 90%; --ad: 65%; }
-:root[data-phase="dusk"]      { --bh: 258; --ah: 338; --as: 80%; --ad: 70%; }
-
 :root[data-theme="light"] {
-  --bg: hsl(var(--bh) 22% 95%);
-  --surface: hsl(var(--bh) 30% 99.5%);
-  --surface-2: hsl(var(--bh) 22% 91%);
-  --text: hsl(var(--bh) 40% 10%);
-  --muted: hsl(var(--bh) 14% 36%);
-  --accent: hsl(var(--ah) var(--as) calc(var(--ad) - 22%));
-  --accent-ink: #fff;
-  --accent-soft: hsl(var(--ah) var(--as) 50% / .12);
-  --line: hsl(var(--bh) 30% 20% / .13);
+  --bg: #E8EEE8;
+  --bg-glow: rgba(255, 255, 255, .85);
+  --surface: rgba(255, 255, 255, .74);
+  --surface-2: rgba(8, 40, 36, .07);
+  --surface-solid: #F5F8F3;
+  --text: #0A2A25;
+  --muted: #4A6158;
+  --accent: #7A6024;
+  --accent-ink: #FFFFFF;
+  --accent-soft: rgba(122, 96, 36, .12);
+  --line: rgba(8, 40, 36, .15);
   --sage: #2F7D68;
+  --eagle: rgba(8, 40, 36, .065);
   color-scheme: light;
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
-    --bg: hsl(var(--bh) 22% 95%);
-    --surface: hsl(var(--bh) 30% 99.5%);
-    --surface-2: hsl(var(--bh) 22% 91%);
-    --text: hsl(var(--bh) 40% 10%);
-    --muted: hsl(var(--bh) 14% 36%);
-    --accent: hsl(var(--ah) var(--as) calc(var(--ad) - 22%));
-    --accent-ink: #fff;
-    --accent-soft: hsl(var(--ah) var(--as) 50% / .12);
-    --line: hsl(var(--bh) 30% 20% / .13);
+    --bg: #E8EEE8;
+    --bg-glow: rgba(255, 255, 255, .85);
+    --surface: rgba(255, 255, 255, .74);
+    --surface-2: rgba(8, 40, 36, .07);
+    --surface-solid: #F5F8F3;
+    --text: #0A2A25;
+    --muted: #4A6158;
+    --accent: #7A6024;
+    --accent-ink: #FFFFFF;
+    --accent-soft: rgba(122, 96, 36, .12);
+    --line: rgba(8, 40, 36, .15);
     --sage: #2F7D68;
+    --eagle: rgba(8, 40, 36, .065);
     color-scheme: light;
   }
 }
@@ -260,8 +255,8 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; 
 .rec-av {
   width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center;
   font-family: var(--display); font-size: 26px; font-weight: 600; color: var(--accent-ink);
-  background: conic-gradient(from 210deg, hsl(calc(var(--ah) + var(--hs, 0)) 72% 66%), hsl(calc(var(--ah) + var(--hs, 0) + 34) 62% 48%), hsl(calc(var(--ah) + var(--hs, 0)) 72% 66%));
-  color: hsl(var(--bh) 45% 8%);
+  background: conic-gradient(from 210deg, hsl(calc(44 + var(--hs, 0)) 38% 70%), hsl(calc(44 + var(--hs, 0)) 42% 52%), hsl(calc(44 + var(--hs, 0)) 38% 70%));
+  color: #082824;
 }
 .rec h3 { font-family: var(--display); font-size: 19px; font-weight: 500; }
 .rec p { margin: 0; color: var(--muted); font-size: 13.5px; }
@@ -450,3 +445,17 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .cal-card .day.today { color: var(--accent-ink); }
 
 .notice .btn { white-space: nowrap; }
+
+/* ---------- emblem background (whole app) ---------- */
+body {
+  background: radial-gradient(110% 55% at 50% 0%, var(--bg-glow), transparent 72%), var(--bg);
+  background-attachment: fixed;
+}
+body::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: var(--eagle);
+  -webkit-mask: url(../assets/img/eagle.svg) center 44% / min(125vw, 720px) auto no-repeat;
+  mask: url(../assets/img/eagle.svg) center 44% / min(125vw, 720px) auto no-repeat;
+}
+#tabs, #player { background: var(--surface-solid); }
+.search-bar { background: transparent; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
