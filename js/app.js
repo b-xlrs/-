@@ -10,6 +10,13 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const AR = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
 const pad = (n, l = 2) => String(n).padStart(l, '0');
+/* "now" – supports ?at=HH:MM to preview how the app looks at another time of day */
+let CLOCK_OFFSET = 0;
+(() => {
+  const m = location.search.match(/[?&]at=(\d{1,2}):(\d{2})/);
+  if (m) { const d = new Date(); d.setHours(+m[1], +m[2], 0, 0); CLOCK_OFFSET = d - Date.now(); }
+})();
+const nowD = () => new Date(Date.now() + CLOCK_OFFSET);
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const store = {
   get(k, d) { try { const v = localStorage.getItem('noor:' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
@@ -71,10 +78,26 @@ const METHODS = {
 
 /* Reciter folder names follow everyayah.com */
 const RECITERS = {
-  'Alafasy_128kbps': 'مشاري العفاسي',
+  'Alafasy_128kbps': 'مشاري راشد العفاسي',
   'Husary_128kbps': 'محمود خليل الحصري',
-  'Abdul_Basit_Murattal_192kbps': 'عبد الباسط عبد الصمد (مرتل)',
-  'Abdurrahmaan_As-Sudais_192kbps': 'عبد الرحمن السديس'
+  'Husary_128kbps_Mujawwad': 'الحصري (مجوّد)',
+  'Minshawy_Murattal_128kbps': 'محمد صدّيق المنشاوي',
+  'Abdul_Basit_Murattal_192kbps': 'عبد الباسط عبد الصمد',
+  'MaherAlMuaiqly128kbps': 'ماهر المعيقلي',
+  'Abdurrahmaan_As-Sudais_192kbps': 'عبد الرحمن السديس',
+  'Abu_Bakr_Ash-Shaatree_128kbps': 'أبو بكر الشاطري',
+  'Hudhaify_128kbps': 'علي الحذيفي'
+};
+const RECITER_INFO = {
+  'Alafasy_128kbps': 'الكويت، تلاوة مرتّلة هادئة',
+  'Husary_128kbps': 'مصر، مرتّل، مرجع في التعليم',
+  'Husary_128kbps_Mujawwad': 'مصر، تلاوة مجوّدة بمدّ أطول',
+  'Minshawy_Murattal_128kbps': 'مصر، مرتّل بخشوع',
+  'Abdul_Basit_Murattal_192kbps': 'مصر، مرتّل، صوت جهوري',
+  'MaherAlMuaiqly128kbps': 'إمام الحرم المكي، مرتّل',
+  'Abdurrahmaan_As-Sudais_192kbps': 'إمام الحرم المكي',
+  'Abu_Bakr_Ash-Shaatree_128kbps': 'السعودية، مرتّل',
+  'Hudhaify_128kbps': 'إمام المسجد النبوي، مرتّل'
 };
 
 const PRAYERS = [
@@ -131,7 +154,19 @@ function applyFont() { document.documentElement.style.setProperty('--q-size', S.
 
 /* ---------- time helpers ---------- */
 const tzOpt = () => (loc.tz ? { timeZone: loc.tz } : {});
-const fmtTime = d => new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...tzOpt() }).format(d);
+function fmt12(d) {
+  const p = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit', hourCycle: 'h23', ...tzOpt() }).formatToParts(d);
+  const h = +p.find(x => x.type === 'hour').value, m = p.find(x => x.type === 'minute').value;
+  return { t: `${h % 12 || 12}:${m}`, s: h < 12 ? 'ص' : 'م' };
+}
+const fmtTime = d => { const f = fmt12(d); return `${f.t} ${f.s}`; };
+const fmtTimeHtml = d => { const f = fmt12(d); return `${f.t}<small>${f.s}</small>`; };
+function durText(ms) {
+  const m = Math.max(0, Math.round(ms / 60000)), h = Math.floor(m / 60), mm = m % 60;
+  if (m < 1) return 'أقل من دقيقة';
+  if (h && mm) return `${AR(h)} س ${AR(mm)} د`;
+  return h ? `${AR(h)} س` : `${AR(mm)} د`;
+}
 function minutesOfDay(d) {
   const p = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', ...tzOpt() }).formatToParts(d);
   const g = t => +p.find(x => x.type === t).value;
@@ -147,7 +182,7 @@ function calc(date) {
 }
 
 /** Next prayer (incl. sunrise). Rolls over to tomorrow's fajr after isha. */
-function nextPrayer(now = new Date()) {
+function nextPrayer(now = nowD()) {
   const T = calc(now);
   for (const p of PRAYERS) if (T[p.k] > now) return { ...p, at: T[p.k], today: true, T };
   const T2 = calc(addDays(now, 1));
@@ -223,7 +258,7 @@ function fireAdhan(key) {
 
 function scheduleAdhan() {
   clearTimeout(adhanTimer);
-  const now = new Date();
+  const now = nowD();
   const cand = [];
   for (const off of [0, 1]) {
     const T = calc(addDays(now, off));
@@ -262,20 +297,22 @@ async function route() {
   const h = location.hash || '#/';
   const root = $('#view');
   root.innerHTML = '';
+  root.classList.remove('home');
   let tab = 'today', fn = null, m;
   if (h === '#/' || h === '#') { fn = () => viewToday(root); }
   else if (h === '#/quran') { tab = 'quran'; fn = () => viewQuran(root); }
   else if ((m = h.match(/^#\/surah\/(\d+)(?:\/(\d+))?$/))) { tab = 'quran'; fn = () => viewSurah(root, +m[1], m[2] ? +m[2] : 0); }
   else if (h === '#/calendar') { tab = 'calendar'; fn = () => viewCalendar(root); }
-  else if (h === '#/qibla') { tab = 'qibla'; fn = () => viewQibla(root); }
-  else if (h === '#/more') { tab = 'more'; fn = () => viewMore(root); }
-  else if (h === '#/tasbih') { tab = 'more'; fn = () => viewTasbih(root); }
-  else if (h === '#/settings') { tab = 'more'; fn = () => viewSettings(root); }
+  else if (h === '#/reciters') { tab = 'reciters'; fn = () => viewReciters(root); }
+  else if (h === '#/qibla') { tab = 'today'; fn = () => viewQibla(root); }
+  else if (h === '#/tasbih') { tab = 'today'; fn = () => viewTasbih(root); }
+  else if (h === '#/settings') { tab = 'settings'; fn = () => viewSettings(root); }
   else { location.hash = '#/'; return; }
 
   $$('#tabs a').forEach(a => {
     if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
+  if (!m || !/^#\/surah/.test(h)) window.scrollTo(0, 0);
   const c = await fn();
   if (token !== routeToken) { if (c) c(); return; }
   cleanup = c || null;
@@ -286,29 +323,92 @@ window.addEventListener('hashchange', route);
    View: Today
    ===================================================================== */
 const BELL = '<svg viewBox="0 0 24 24"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>';
+const PIN = '<svg viewBox="0 0 24 24"><path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/></svg>';
+const MOSQUE = '<svg viewBox="0 0 24 24"><path d="M7 14.5C7 10.6 9.3 8.6 12 6.2c2.7 2.4 5 4.4 5 8.3"/><path d="M12 2.6v3.4M5.5 14.5h13V21h-13zM10.3 21v-2.8a1.7 1.7 0 0 1 3.4 0V21M3.3 21V10.5M20.7 21V10.5"/><path d="M2.4 10.5 3.3 8.6l.9 1.9M19.8 10.5l.9-1.9.9 1.9"/></svg>';
+const ICONS = {
+  fajr: '<svg viewBox="0 0 24 24"><path d="M3 19h18M7.5 19a4.5 4.5 0 0 1 9 0"/><path d="M14.4 4.6a3.4 3.4 0 1 0 3.2 5.2 2.7 2.7 0 0 1-3.2-5.2z"/></svg>',
+  sunrise: '<svg viewBox="0 0 24 24"><path d="M3 19h18M7 19a5 5 0 0 1 10 0M12 5v4.5M9 7.5l3-3 3 3M4.5 12l1.4 1.1M19.5 12l-1.4 1.1"/></svg>',
+  dhuhr: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M18.4 5.6 17 7M7 17l-1.4 1.4"/></svg>',
+  asr: '<svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="3"/><path d="M9 3v1.2M3 9h1.2M4.8 4.8l.9.9M13.2 4.8l-.9.9"/><path d="M8 19.5h9.5a3 3 0 0 0 0-6 4.2 4.2 0 0 0-8 1.4A2.4 2.4 0 0 0 8 19.5z"/></svg>',
+  maghrib: '<svg viewBox="0 0 24 24"><path d="M3 19h18M7 19a5 5 0 0 1 10 0M12 4.5V9M9 7l3 3 3-3M4.5 12l1.4 1.1M19.5 12l-1.4 1.1"/></svg>',
+  isha: '<svg viewBox="0 0 24 24"><path d="M17.5 14.6A7.2 7.2 0 1 1 9.4 5a5.6 5.6 0 0 0 8.1 9.6z"/><path d="M18 3.8l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5z"/></svg>'
+};
+const TOOL_ICONS = {
+  qibla: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z"/></svg>',
+  tasbih: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.6"/></svg>',
+  quran: '<svg viewBox="0 0 24 24"><path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v13c-3-1-6-1-8 1-2-2-5-2-8-1z"/><path d="M12 6v13"/></svg>'
+};
 
-function ringSVG(T) {
-  const cx = 160, cy = 160, r = 112;
-  const pt = (m, rr = r) => { const a = m / 1440 * 2 * Math.PI; return [cx - rr * Math.sin(a), cy + rr * Math.cos(a)]; };
-  const sr = minutesOfDay(T.sunrise), ss = minutesOfDay(T.maghrib);
-  const [x1, y1] = pt(sr), [x2, y2] = pt(ss);
-  const large = (ss - sr) > 720 ? 1 : 0;
-  let marks = '';
-  for (const p of PRAYERS) {
-    const m = minutesOfDay(T[p.k]);
-    const [tx, ty] = pt(m, r);
-    marks += `<circle class="tick" cx="${tx.toFixed(1)}" cy="${ty.toFixed(1)}" r="${p.k === 'sunrise' ? 3 : 5}" fill="var(--bg)" stroke-width="2"/>`;
-    if (p.k !== 'sunrise') {
-      const [lx, ly] = pt(m, r + 30);
-      marks += `<text class="tick-lbl" x="${lx.toFixed(1)}" y="${(ly + 4).toFixed(1)}">${p.n}</text>`;
+/** Everything the hero scene needs, in milliseconds. */
+function sceneInput(now) {
+  const T = calc(now), Tp = calc(addDays(now, -1)), Tn = calc(addDays(now, 1));
+  return {
+    now: +now, fajr: +T.fajr, sunrise: +T.sunrise, dhuhr: +T.dhuhr, asr: +T.asr, maghrib: +T.maghrib, isha: +T.isha,
+    prevMaghrib: +Tp.maghrib, prevIsha: +Tp.isha, nextFajr: +Tn.fajr
+  };
+}
+
+/** Tints the whole app by the current prayer period. */
+function applyPhase() {
+  try {
+    const st = HaramScene.skyState(sceneInput(nowD()));
+    if (document.documentElement.dataset.phase !== st.phase) document.documentElement.dataset.phase = st.phase;
+    applyTheme();
+  } catch { /* scene is decorative */ }
+}
+
+function rowsHTML(now, T, nx) {
+  const list = PRAYERS.map(p => ({ ...p, at: T[p.k] }));
+  if (!nx.today) list[0] = { ...list[0], at: nx.at, tomorrow: true };
+  let cur = -1;
+  list.forEach((p, i) => { if (!p.tomorrow && p.at <= now) cur = i; });
+  const nextIdx = list.findIndex(p => p.at > now);
+  let prevT;
+  if (nextIdx > 0) prevT = list[nextIdx - 1].at;
+  else prevT = list[0].tomorrow ? T.isha : calc(addDays(now, -1)).isha;
+
+  return list.map((p, i) => {
+    let cls = 'future', sub = `بعد ${durText(p.at - now)}`;
+    if (i === nextIdx) { cls = 'next'; sub = `بعد ${durText(p.at - now)}${p.tomorrow ? ' (غدًا)' : ''}`; }
+    else if (p.at <= now && !p.tomorrow) {
+      if (i === cur) { cls = 'cur'; sub = `الآن، منذ ${durText(now - p.at)}`; }
+      else { cls = 'past'; sub = `مضى منذ ${durText(now - p.at)}`; }
     }
-  }
-  return `<svg viewBox="0 0 320 320" role="img" aria-label="مسار اليوم مع مواقيت الصلاة">
-    <circle class="ring-night" cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke-width="14"/>
-    <path class="ring-day" d="M${x1.toFixed(1)} ${y1.toFixed(1)} A${r} ${r} 0 ${large} 1 ${x2.toFixed(1)} ${y2.toFixed(1)}" fill="none" stroke-width="14" stroke-linecap="round"/>
-    ${marks}
-    <circle id="sunDot" class="sun-dot" r="10" cx="${cx}" cy="${cy + r}"/>
-  </svg>`;
+    const pct = i === nextIdx ? clamp01((now - prevT) / (p.at - prevT)) * 100 : 0;
+    const bell = p.adhan
+      ? `<button class="bell" data-k="${p.k}" aria-pressed="${!!S.adhan[p.k]}" aria-label="تنبيه الأذان – ${p.n}">${BELL}</button>`
+      : '<span class="bell empty"></span>';
+    return `<li class="p-row ${cls}" data-k="${p.k}">
+      <span class="p-ic">${ICONS[p.k]}</span>
+      <div><div class="p-name">${p.n}</div><div class="p-sub">${sub}</div></div>
+      <div class="p-time">${fmtTimeHtml(p.at)}</div>
+      ${bell}
+      ${i === nextIdx ? `<i class="p-bar" style="--p:${pct.toFixed(1)}%"></i>` : ''}
+    </li>`;
+  }).join('');
+}
+const clamp01 = v => Math.max(0, Math.min(1, v));
+
+function dateStripHTML(now) {
+  const first = hijriMonthStart(0), days = [];
+  let d = first;
+  do { days.push(d); d = addDays(d, 1); } while (hparts(d).d !== 1);
+  const wd = new Intl.DateTimeFormat('ar-u-nu-arab', { weekday: 'short' });
+  const today = noon(now);
+  const month = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { month: 'long', year: 'numeric' }).format(days[Math.floor(days.length / 2)]);
+  const g1 = new Intl.DateTimeFormat('ar-u-nu-arab', { month: 'long' }).format(days[0]);
+  const g2 = new Intl.DateTimeFormat('ar-u-nu-arab', { month: 'long', year: 'numeric' }).format(days[days.length - 1]);
+  const items = days.map(day => {
+    const h = hparts(day), o = occOf(h);
+    const cls = ['ds-day'];
+    if (sameDay(day, today)) cls.push('today');
+    if (o) cls.push('occ');
+    if (day.getDay() === 5) cls.push('fri');
+    return `<a class="${cls.join(' ')}" href="#/calendar"><span class="wd">${wd.format(day)}</span><b>${AR(h.d)}</b><small>${day.getDate()}</small></a>`;
+  }).join('');
+  return `<div class="card ds-card">
+    <div class="ds-head"><div><strong>${month}</strong><span>${g1} – ${g2}</span></div><a href="#/calendar">التقويم ‹</a></div>
+    <div class="cal-strip" id="cal-strip">${items}</div></div>`;
 }
 
 function occStrip() {
@@ -318,79 +418,98 @@ function occStrip() {
 }
 
 async function viewToday(root) {
-  const now0 = new Date();
-  const T = calc(now0);
-  const hdate = now0 >= T.maghrib ? addDays(now0, 1) : now0;
+  const now0 = nowD();
+  const T0 = calc(now0);
+  const hdate = now0 >= T0.maghrib ? addDays(now0, 1) : now0;
   const hijri = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(hdate);
-  const greg = new Intl.DateTimeFormat('ar', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', ...tzOpt() }).format(now0);
-  const nx = nextPrayer(now0);
+  const greg = new Intl.DateTimeFormat('ar-u-nu-arab', { weekday: 'long', day: 'numeric', month: 'long', ...tzOpt() }).format(now0);
+  const last = store.get('last', null);
+  root.classList.add('home');
 
-  const rows = PRAYERS.map(p => {
-    const past = T[p.k] <= now0;
-    const isNext = nx.today && nx.k === p.k;
-    const bell = p.adhan
-      ? `<button class="bell" data-k="${p.k}" aria-pressed="${!!S.adhan[p.k]}" aria-label="تنبيه الأذان – ${p.n}">${BELL}</button>`
-      : '<span class="bell empty"></span>';
-    return `<li class="${past ? 'past' : ''} ${isNext ? 'next' : ''}">
-      <span>${p.n}</span><span class="left"><span class="t">${fmtTime(T[p.k])}</span>${bell}</span></li>`;
-  }).join('');
-
-  root.innerHTML = `<div class="stack">
-    <div class="today-head">
-      <div><div class="hijri">${hijri}</div><div class="greg">${greg}</div></div>
-      <button class="loc-chip" id="loc-chip" type="button">${loc.n}</button>
+  root.innerHTML = `
+  <section class="hero" id="hero">
+    <div class="scene" id="scene"></div>
+    <header class="topbar">
+      <div class="brand">${MOSQUE}<span>نُور</span></div>
+      <button class="loc-chip" id="loc-chip" type="button">${PIN}${loc.n}</button>
+    </header>
+    <div class="hero-info">
+      <div class="hero-date"><b>${hijri}</b> · ${greg}</div>
+      <div class="hero-lbl" id="nx-lbl"></div>
+      <div class="hero-name" id="nx-name"></div>
+      <div class="hero-clock" id="nx-clock"></div>
+      <div class="hero-at" id="nx-at"></div>
     </div>
-    ${occStrip()}
-    ${loc.fallback ? `<div class="notice"><span>الأوقات الحالية حسب ${loc.n}. حدّد موقعك للحصول على أوقات دقيقة.</span>
+  </section>
+  <div class="stack home-body">
+    ${loc.fallback ? `<div class="notice"><span>الأوقات حسب ${loc.n}. حدّد موقعك لأوقات أدق.</span>
       <button class="btn small primary" id="geo" type="button">استخدم موقعي</button></div>` : ''}
-    <div class="sun-wrap">${ringSVG(T)}
-      <div class="sun-center">
-        <div class="lbl">الصلاة القادمة</div>
-        <div class="name" id="nx-name"></div>
-        <div class="clock" id="nx-clock"></div>
-        <div class="at" id="nx-at"></div>
+    <section>
+      <div class="sec-h"><h2>مواقيت الصلاة</h2><span class="muted" id="cur-phase"></span></div>
+      <ul class="p-list" id="p-list" style="list-style:none;margin:0;padding:0"></ul>
+    </section>
+    ${dateStripHTML(now0)}
+    ${occStrip()}
+    <section>
+      <div class="sec-h"><h2>أدوات</h2></div>
+      <div class="tools">
+        <a class="tool" href="#/qibla"><span class="mi">${TOOL_ICONS.qibla}</span>القبلة</a>
+        <a class="tool" href="#/tasbih"><span class="mi">${TOOL_ICONS.tasbih}</span>التسبيح</a>
+        <a class="tool" href="${last ? `#/surah/${last.s}/${last.a}` : '#/quran'}"><span class="mi">${TOOL_ICONS.quran}</span>${last ? 'تابع القراءة' : 'ابدأ القراءة'}</a>
       </div>
-    </div>
-    <div class="card"><ul class="times">${rows}</ul></div>
+    </section>
   </div>`;
 
   $('#loc-chip').onclick = () => { location.hash = '#/settings'; };
   const geo = $('#geo');
   if (geo) geo.onclick = () => useMyLocation(() => route());
 
-  $$('.bell[data-k]', root).forEach(b => b.onclick = async () => {
+  $('#p-list').addEventListener('click', async e => {
+    const b = e.target.closest('.bell[data-k]');
+    if (!b) return;
     const k = b.dataset.k;
     S.adhan[k] = !S.adhan[k];
     b.setAttribute('aria-pressed', S.adhan[k]);
-    saveS();
-    scheduleAdhan();
-    if (S.adhan[k]) {
-      await askNotifications();
-      toast('سيعمل الأذان في وقته عندما يكون التطبيق مفتوحًا');
-    }
+    saveS(); scheduleAdhan();
+    if (S.adhan[k]) { await askNotifications(); toast('سيعمل الأذان في وقته عندما يكون التطبيق مفتوحًا'); }
+  });
+
+  // optional real photo: drop it at assets/img/hero.jpg
+  const img = new Image();
+  img.onload = () => { const h = $('#hero'); if (h) { h.style.setProperty('--photo', 'url(assets/img/hero.jpg)'); h.classList.add('has-photo'); } };
+  img.src = 'assets/img/hero.jpg';
+
+  const strip = $('#cal-strip');
+  requestAnimationFrame(() => {
+    const t = $('.ds-day.today', strip);
+    if (t) { const y = window.scrollY; t.scrollIntoView({ inline: 'center', block: 'nearest' }); window.scrollTo(0, y); }
   });
 
   const startKey = dayKey(now0);
-  const startNext = nx.k + nx.today;
-  const dot = $('#sunDot');
-  const cx = 160, cy = 160, r = 112;
+  let lastMinute = -1;
+  function paint(now) {
+    const T = calc(now), nx = nextPrayer(now);
+    $('#scene').innerHTML = HaramScene.render(HaramScene.skyState(sceneInput(now)));
+    $('#p-list').innerHTML = rowsHTML(now, T, nx);
+    const curP = [...PRAYERS].reverse().find(p => T[p.k] <= now);
+    $('#cur-phase').textContent = !curP ? 'قبل الفجر' : curP.k === 'sunrise' ? 'بعد الشروق' : 'وقت ' + curP.n;
+    applyPhase();
+  }
   function tick() {
-    const now = new Date();
+    const now = nowD();
     if (dayKey(now) !== startKey) { route(); return; }
-    const n = nextPrayer(now);
-    if (n.k + n.today !== startNext) { route(); return; }
-    if (n.at - now <= 0) return;
-    const s = Math.max(0, Math.floor((n.at - now) / 1000));
-    $('#nx-name').textContent = n.n + (n.today ? '' : ' (غدًا)');
+    const nx = nextPrayer(now);
+    const s = Math.max(0, Math.floor((nx.at - now) / 1000));
+    $('#nx-lbl').textContent = nx.k === 'sunrise' ? 'متبقي على الشروق' : `متبقي على صلاة ${nx.n}`;
+    $('#nx-name').textContent = nx.n + (nx.today ? '' : ' (غدًا)');
     $('#nx-clock').textContent = `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}`;
-    $('#nx-at').textContent = 'الساعة ' + fmtTime(n.at);
-    const a = minutesOfDay(now) / 1440 * 2 * Math.PI;
-    dot.setAttribute('cx', (cx - r * Math.sin(a)).toFixed(1));
-    dot.setAttribute('cy', (cy + r * Math.cos(a)).toFixed(1));
+    $('#nx-at').innerHTML = 'الساعة ' + fmtTimeHtml(nx.at);
+    const minute = Math.floor(+now / 60000);
+    if (minute !== lastMinute) { lastMinute = minute; paint(now); }
   }
   tick();
   const iv = setInterval(tick, 1000);
-  return () => clearInterval(iv);
+  return () => { clearInterval(iv); root.classList.remove('home'); };
 }
 
 function useMyLocation(done) {
@@ -680,7 +799,7 @@ const isWhiteDay = h => h.d >= 13 && h.d <= 15;
 
 let _upcoming = { key: '', list: [] };
 function upcomingOccasions(limit = 5) {
-  const today = noon(new Date());
+  const today = noon(nowD());
   const key = dayKey(today);
   if (_upcoming.key !== key) {
     const list = [];
@@ -696,7 +815,7 @@ function upcomingOccasions(limit = 5) {
 const whenLabel = days => days === 0 ? 'اليوم' : days === 1 ? 'غدًا' : days === 2 ? 'بعد يومين' : days <= 10 ? `بعد ${AR(days)} أيام` : `بعد ${AR(days)} يومًا`;
 
 function hijriMonthStart(offset) {
-  const today = noon(new Date());
+  const today = noon(nowD());
   let first = addDays(today, -(hparts(today).d - 1));
   for (let i = 0; i < offset; i++) {
     let d = addDays(first, 28);
@@ -712,13 +831,13 @@ function hijriMonthStart(offset) {
 
 function viewCalendar(root) {
   let offset = 0;
-  let selected = noon(new Date());
-  const today = noon(new Date());
+  let selected = noon(nowD());
+  const today = noon(nowD());
   const WD = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
   const hMonthYear = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { month: 'long', year: 'numeric' });
   const hFull = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const gFull = new Intl.DateTimeFormat('ar', { day: 'numeric', month: 'long', year: 'numeric' });
-  const gMonth = new Intl.DateTimeFormat('ar', { month: 'long', year: 'numeric' });
+  const gFull = new Intl.DateTimeFormat('ar-u-nu-arab', { day: 'numeric', month: 'long', year: 'numeric' });
+  const gMonth = new Intl.DateTimeFormat('ar-u-nu-arab', { month: 'long', year: 'numeric' });
 
   root.innerHTML = `<div class="stack">
     <h1>التقويم الهجري</h1>
@@ -728,7 +847,7 @@ function viewCalendar(root) {
       <button class="btn small" id="cal-next" aria-label="الشهر التالي">‹</button>
     </div>
     <div class="card cal-card">
-      <div class="cal-wd">${WD.map(w => `<span>${w.slice(0, w === 'الأحد' || w === 'الأربعاء' ? 3 : 2)}</span>`).join('')}</div>
+      <div class="cal-wd">${['سبت', 'أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'].map(w => `<span>${w}</span>`).join('')}</div>
       <div class="cal-grid" id="cal-grid"></div>
       <div class="cal-legend"><span><i class="dot major"></i>مناسبة</span><span><i class="dot white"></i>الأيام البيض</span><span><i class="dot ram"></i>رمضان</span></div>
     </div>
@@ -779,7 +898,7 @@ function viewCalendar(root) {
     $('#cal-day').innerHTML = `
       <div><div class="day-h">${hFull.format(selected)}</div><div class="muted">${gFull.format(selected)}</div></div>
       ${tags.length ? `<div class="tags">${tags.join('')}</div>` : ''}
-      <ul class="times mini">${PRAYERS.map(p => `<li><span>${p.n}</span><span class="t">${fmtTime(T[p.k])}</span></li>`).join('')}</ul>
+      <ul class="times mini">${PRAYERS.map(p => `<li><span>${p.n}</span><span class="t">${fmtTimeHtml(T[p.k])}</span></li>`).join('')}</ul>
       <div class="muted" style="font-size:13px">المواقيت حسب ${loc.n}</div>`;
   }
 
@@ -803,17 +922,58 @@ function viewCalendar(root) {
 }
 
 /* =====================================================================
-   View: More
+   View: Reciters
    ===================================================================== */
-function viewMore(root) {
+const sample = new Audio();
+sample.preload = 'none';
+
+function viewReciters(root) {
+  const q = QURAN;
+  const initial = n => n.replace(/^(ال|عبد ال)/, '').trim().charAt(0) || n.charAt(0);
   root.innerHTML = `<div class="stack">
-    <h1>المزيد</h1>
-    <a class="more-item" href="#/tasbih"><span class="mi"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/></svg></span>
-      <span><strong>التسبيح</strong><span class="muted">عدّاد أذكار بأهداف</span></span></a>
-    <a class="more-item" href="#/settings"><span class="mi"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></span>
-      <span><strong>الإعدادات</strong><span class="muted">الموقع، طريقة الحساب، الأذان، القارئ، المظهر</span></span></a>
-    <p class="muted" style="font-size:13px">نُور: القرآن الكريم ومواقيت الصلاة والأذان والتقويم الهجري والقبلة والتسبيح.</p>
+    <div><h1>القرّاء</h1><p class="muted" style="margin:6px 0 0">اختر الصوت الذي تحبه، وجرّب عيّنة قبل الاختيار.</p></div>
+    <div class="rec-list" id="rec-list"></div>
+    <section class="card full-listen">
+      <h2>استمع إلى سورة كاملة</h2>
+      <label class="field">السورة<select id="surah-pick"></select></label>
+      <button class="btn primary" id="surah-play" type="button">بدء التلاوة بصوت <span id="surah-rec"></span></button>
+    </section>
   </div>`;
+
+  function paintList() {
+    $('#rec-list').innerHTML = Object.entries(RECITERS).map(([k, name], i) => `
+      <article class="rec ${k === S.reciter ? 'on' : ''}" data-k="${k}">
+        <div class="rec-av" style="--hs:${i * 37}" aria-hidden="true">${initial(name)}</div>
+        <div><h3>${name}</h3><p>${RECITER_INFO[k] || ''}</p></div>
+        <div class="rec-btns">
+          <button class="btn small" data-act="sample" type="button">▶ عيّنة</button>
+          ${k === S.reciter ? '<span class="tag on">القارئ الحالي</span>' : '<button class="btn small primary" data-act="pick" type="button">اختيار</button>'}
+        </div></article>`).join('');
+    $('#surah-rec').textContent = RECITERS[S.reciter];
+  }
+  paintList();
+
+  const pick = $('#surah-pick');
+  if (q) pick.innerHTML = q.map(s => `<option value="${s.id}">${AR(s.id)}. ${surahName(s)}</option>`).join('');
+  else loadQuran().then(d => { pick.innerHTML = d.map(s => `<option value="${s.id}">${AR(s.id)}. ${surahName(s)}</option>`).join(''); });
+
+  $('#rec-list').addEventListener('click', e => {
+    const btn = e.target.closest('button[data-act]');
+    if (!btn) return;
+    const k = btn.closest('.rec').dataset.k;
+    if (btn.dataset.act === 'pick') { S.reciter = k; saveS(); paintList(); toast('تم اختيار ' + RECITERS[k]); return; }
+    // sample: Al-Fatihah, verse 2
+    audio.pause(); sample.pause();
+    sample.src = `https://everyayah.com/data/${k}/001002.mp3`;
+    sample.play().catch(() => toast('تعذّر تشغيل العيّنة. تحقق من الاتصال بالإنترنت.'));
+  });
+  $('#surah-play').onclick = () => {
+    sample.pause();
+    const n = +pick.value;
+    P.autoStart = { s: n, a: 1 };
+    location.hash = `#/surah/${n}`;
+  };
+  return () => sample.pause();
 }
 
 /* =====================================================================
@@ -821,7 +981,7 @@ function viewMore(root) {
    ===================================================================== */
 function viewQibla(root) {
   if (loc.fallback) {
-    root.innerHTML = `<div class="stack"><h1>اتجاه القبلة</h1>
+    root.innerHTML = `<div class="stack"><a class="back" href="#/">‹ الرئيسية</a><h1>اتجاه القبلة</h1>
       <div class="card stack"><p style="margin:0">لحساب اتجاه القبلة نحتاج إلى موقعك.</p>
       <button class="btn primary" id="geo" type="button">استخدم موقعي</button>
       <a class="btn" href="#/settings" style="text-align:center;text-decoration:none">اختر مدينة يدويًا</a></div></div>`;
@@ -835,6 +995,7 @@ function viewQibla(root) {
     marks.push(`<line class="t" x1="160" y1="${long ? 12 : 12}" x2="160" y2="${long ? 26 : 20}" transform="rotate(${d} 160 160)"/>`);
   }
   root.innerHTML = `<div class="stack">
+    <a class="back" href="#/">‹ الرئيسية</a>
     <h1>اتجاه القبلة</h1>
     <div class="compass" id="compass">
       <svg viewBox="0 0 320 320" role="img" aria-label="بوصلة القبلة">
@@ -905,7 +1066,7 @@ function viewTasbih(root) {
   const targetOf = i => st.target || DHIKR[i].target;
 
   root.innerHTML = `<div class="stack">
-    <a class="back" href="#/more">‹ المزيد</a>
+    <a class="back" href="#/">‹ الرئيسية</a>
     <h1>التسبيح</h1>
     <div class="chips" id="dhikr-chips" role="group" aria-label="اختيار الذكر"></div>
     <div class="dhikr-text" id="dhikr-text"></div>
@@ -926,7 +1087,7 @@ function viewTasbih(root) {
   function paint() {
     const c = st.counts[st.idx] || 0, t = targetOf(st.idx);
     $('#dhikr-text').textContent = DHIKR[st.idx].t;
-    $('#cnt').textContent = AR(c);
+    $('#cnt').textContent = String(c);
     $('#of').textContent = 'من ' + AR(t);
     $('#prog').style.width = Math.min(100, c / t * 100) + '%';
     $$('.chip', chips).forEach(b => b.setAttribute('aria-pressed', +b.dataset.i === st.idx));
@@ -957,7 +1118,6 @@ function viewSettings(root) {
   const cityOpts = CITIES.map((c, i) => `<option value="${i}">${c.n}</option>`).join('');
 
   root.innerHTML = `<div class="stack">
-    <a class="back" href="#/more">‹ المزيد</a>
     <h1>الإعدادات</h1>
 
     <section class="card set-group">
