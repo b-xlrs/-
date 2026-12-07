@@ -544,3 +544,96 @@ body.has-player #view.reader, body.has-splayer #view.reader { padding-bottom: ca
 .sp-seek span { font-size: 12px; color: var(--muted); min-width: 38px; text-align: center; direction: ltr; }
 #splayer .pl-btns button { min-width: 40px; }
 #splayer #sp-rate { font-size: 13px; }
+
+/* =====================================================================
+   Continuous-scroll mushaf: big pages, one under another
+   ===================================================================== */
+#view.reader { padding-top: 0; }
+.reader-bar {
+  position: sticky; top: 0; z-index: 12; margin: 0 -10px 12px; padding: calc(var(--safe-t) + 6px) 12px 8px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--line);
+}
+.reader-bar input[type="range"] { width: 100%; display: block; margin: 2px 0 0; accent-color: var(--accent); }
+.reader-top { margin-bottom: 2px; }
+#pages { overflow-anchor: none; }
+#sent-top, #sent-bot { height: 1px; }
+.sheet { height: auto; min-height: 0; margin: 0 0 18px; padding: 12px 20px 54px; }
+.sheet-head {
+  display: flex; justify-content: space-between; gap: 10px; padding: 6px 8px 8px; margin-bottom: 10px;
+  font-family: var(--display); font-size: 14px; color: var(--accent); border-bottom: 1px solid var(--line);
+}
+.sheet-body { height: auto; overflow: visible; display: block; font-size: var(--q-size); line-height: 2.2; }
+.flow { text-align: justify; text-align-last: center; }
+.sheet-no {
+  inset: auto 0 14px 0; font-family: var(--quran); font-size: 20px; line-height: 1;
+}
+.sheet-no::before { content: '﴿ '; }
+.sheet-no::after { content: ' ﴾'; }
+.sheet.t-next, .sheet.t-prev { animation: none; }
+
+/* ---------- Quran index top bar: Surahs | Juz ---------- */
+.q-bar {
+  position: sticky; top: 0; z-index: 11; margin: -18px -16px 10px; padding: calc(18px + var(--safe-t)) 16px 10px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.seg {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px;
+  background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px;
+}
+.seg button {
+  border: 0; background: none; border-radius: 10px; min-height: 40px; font-family: var(--display); font-size: 17px; color: var(--muted);
+}
+.seg button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.search-bar { position: static; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 0 0 6px; }
+.search-bar[hidden] { display: none; }
+.juz-list .s-name { line-height: 1.5; }
+.j-snip { font-family: var(--quran); font-size: 19px; line-height: 1.8; color: var(--text); opacity: .9; }
+
+/* =====================================================================
+   Mushaf: continuous vertical scroll, larger text, page numbers
+   ===================================================================== */
+#view.reader { padding-top: 0; }
+.reader-bar {
+  position: sticky; top: 0; z-index: 12; margin: 0 -10px 12px;
+  padding: calc(var(--safe-t) + 6px) 12px 8px;
+  background: color-mix(in srgb, var(--bg) 86%, transparent);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--line);
+}
+.reader-bar input[type="range"] { display: block; width: 100%; margin: 2px 0 0; accent-color: var(--accent); }
+#pages { overflow-anchor: none; }
+.sheet { height: auto; min-height: 0; margin: 0 0 18px; padding: 12px 20px 50px; }
+.sheet-head {
+  display: flex; justify-content: space-between; padding: 6px 8px 8px; margin-bottom: 10px;
+  font-family: var(--display); font-size: 14px; color: var(--accent); border-bottom: 1px solid var(--line);
+}
+.sheet-body { height: auto; overflow: visible; display: block; font-size: var(--q-size); line-height: 2.2; }
+.sheet-no {
+  position: absolute; inset: auto 0 14px 0; text-align: center; color: var(--accent);
+  font-family: var(--quran); font-size: 20px; line-height: 1;
+}
+.sheet-no::before { content: '﴿ '; }
+.sheet-no::after { content: ' ﴾'; }
+.flow { text-align: justify; text-align-last: right; }
+.sheet .ay { padding: 1px 2px; }
+
+/* Quran index top bar (Surahs / Juz) */
+.q-bar {
+  position: sticky; top: 0; z-index: 11; margin: -18px -16px 10px;
+  padding: calc(18px + var(--safe-t)) 16px 10px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--line);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.seg { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; gap: 4px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
+.seg button { border: 0; background: none; border-radius: 10px; min-height: 40px; font-family: var(--display); font-size: 16px; color: var(--muted); }
+.seg button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
+.search-bar { position: static; backdrop-filter: none; -webkit-backdrop-filter: none; padding: 0 0 6px; }
+.search-bar[hidden] { display: none; }
+.j-snip { font-family: var(--quran); font-size: 19px; line-height: 1.9; color: var(--text); }

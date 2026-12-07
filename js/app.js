@@ -128,7 +128,6 @@ const DEFAULTS = {
   reciter: 'Alafasy_128kbps',
   fontSize: 30,
   bism: true,
-  fitPage: true,
   continueSurah: false,
   theme: 'dark',
   themeV: 2
@@ -595,11 +594,16 @@ function hidePlayer() {
 function highlight(scroll) {
   $$('.ay.sel, .ay.playing').forEach(e => e.classList.remove('sel', 'playing'));
   if (!READER) return;
-  if (scroll) READER.ensureVisible(P.s, P.a);
-  const el = $(`#sheet .ay[data-s="${P.s}"][data-a="${P.a}"]`);
+  const reset = scroll ? READER.ensureVisible(P.s, P.a) : false;
+  const el = $(`.sheet .ay[data-s="${P.s}"][data-a="${P.a}"]`);
   if (!el) return;
   el.classList.add(P.playing ? 'playing' : 'sel');
-  if (scroll) el.scrollIntoView({ block: 'nearest' });
+  if (scroll) {
+    const r = el.getBoundingClientRect();
+    if (reset || r.top < 150 || r.bottom > innerHeight - 200) {
+      el.scrollIntoView({ block: 'center', behavior: reset || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    }
+  }
 }
 function setMediaSession() {
   if (!('mediaSession' in navigator)) return;
@@ -663,7 +667,7 @@ $('#pl-bm').onclick = () => {
   if (i >= 0) { list.splice(i, 1); toast('أُزيلت العلامة'); } else { list.push(k); toast('تم حفظ العلامة'); }
   store.set('bookmarks', list);
   $('#pl-bm').textContent = i >= 0 ? '☆' : '★';
-  const el = $(`#sheet .ay[data-s="${P.s}"][data-a="${P.a}"]`);
+  const el = $(`.sheet .ay[data-s="${P.s}"][data-a="${P.a}"]`);
   if (el) el.classList.toggle('bm', i < 0);
 };
 $('#pl-copy').onclick = async () => {
@@ -678,9 +682,16 @@ async function viewQuran(root) {
   const last = store.get('last', null);
   const bms = store.get('bookmarks', []);
 
-  root.innerHTML = `<div class="stack">
-    <h1>القرآن الكريم</h1>
-    <div class="search-bar"><input id="q" type="search" placeholder="ابحث باسم السورة أو رقمها أو بنص آية" aria-label="بحث" autocomplete="off"></div>
+  let seg = store.get('qseg', 'surah');
+  root.innerHTML = `<div class="q-bar">
+      <h1>القرآن الكريم</h1>
+      <div class="seg" role="tablist" aria-label="تقسيم المصحف">
+        <button role="tab" id="seg-surah" type="button">السور</button>
+        <button role="tab" id="seg-juz" type="button">الأجزاء</button>
+      </div>
+    </div>
+    <div class="stack">
+    <div class="search-bar" id="sbar"><input id="q" type="search" placeholder="ابحث باسم السورة أو رقمها أو بنص آية" aria-label="بحث" autocomplete="off"></div>
     <div id="res"></div></div>`;
 
   const res = $('#res');
@@ -732,9 +743,32 @@ async function viewQuran(root) {
     res.innerHTML = html || '<p class="muted">لا نتائج. جرّب كلمة أخرى.</p>';
   }
 
+  function renderJuz() {
+    res.innerHTML = `<ul class="surah-list juz-list">${PAGES.j.map((id, i) => {
+      const [sn, an] = ayahAt(id);
+      const sr = q[sn - 1];
+      const pg = pageOf(sn, an);
+      const words = sr.v[an - 1].replace(/[\u06DE\u06E9]/g, '').trim().split(' ').slice(0, 5).join(' ');
+      return `<li><a href="#/page/${pg}">
+        <div class="s-num"><span>${AR(i + 1)}</span></div>
+        <div class="s-grow"><div class="s-name">الجزء ${AR(i + 1)}</div>
+          <div class="j-snip">${words} …</div>
+          <div class="s-meta">من ${surahName(sr)}، الآية ${AR(an)}</div></div>
+        <div class="s-meta">صفحة ${AR(pg)}</div></a></li>`;
+    }).join('')}</ul>`;
+  }
+  function paintSeg() {
+    $('#seg-surah').setAttribute('aria-selected', seg === 'surah');
+    $('#seg-juz').setAttribute('aria-selected', seg === 'juz');
+    $('#sbar').hidden = seg !== 'surah';
+    if (seg === 'juz') renderJuz(); else search($('#q').value);
+  }
+  $('#seg-surah').onclick = () => { seg = 'surah'; store.set('qseg', seg); paintSeg(); };
+  $('#seg-juz').onclick = () => { seg = 'juz'; store.set('qseg', seg); paintSeg(); window.scrollTo(0, 0); };
+
   let tm;
   $('#q').addEventListener('input', e => { clearTimeout(tm); tm = setTimeout(() => search(e.target.value), 150); });
-  renderDefault();
+  paintSeg();
 }
 
 /* ---------- View: Surah reader ---------- */
@@ -742,57 +776,32 @@ async function viewSurah(root, n, focusAyah) {
   const q = await loadQuran();
   if (!q[n - 1]) { location.hash = '#/quran'; return; }
   const a = focusAyah && focusAyah <= q[n - 1].v.length ? focusAyah : 0;
-  return viewPage(root, pageOf(n, a || 1), a ? { s: n, a } : null);
+  return viewPage(root, pageOf(n, a || 1), a ? { s: n, a } : { sura: n });
 }
 
-/* ---------- View: mushaf pages (604 pages, turn like a book) ---------- */
+/* ---------- View: mushaf pages (604 pages, continuous vertical scroll) ---------- */
 const BISM = 'بِسۡمِ ٱللَّهِ ٱلرَّحۡمَٰنِ ٱلرَّحِيمِ';
 async function viewPage(root, p, focus) {
   const q = await loadQuran();
   root.classList.add('reader');
   root.innerHTML = `
-    <div class="reader-top">
-      <a href="#/quran">‹ السور</a>
-      <div class="rt-title"><strong id="rt-sura"></strong><span id="rt-juz" class="muted"></span></div>
-      <div class="row">
-        <button id="fit-btn" aria-label="ملاءمة النص لحجم الصفحة" aria-pressed="${S.fitPage}">⤢</button>
-        <button id="fs-" aria-label="تصغير الخط">أ-</button><button id="fs+" aria-label="تكبير الخط">أ+</button>
+    <div class="reader-bar">
+      <div class="reader-top">
+        <a href="#/quran">‹ المصحف</a>
+        <div class="rt-title"><strong id="rt-sura"></strong><span id="rt-juz" class="muted"></span></div>
+        <div class="row"><button id="fs-" aria-label="تصغير الخط">أ-</button><button id="fs+" aria-label="تكبير الخط">أ+</button></div>
       </div>
-    </div>
-    <div class="sheet-wrap" id="sheet-wrap">
-      <article class="sheet" id="sheet">
-        <div class="sheet-body" id="sheet-body"></div>
-        <div class="sheet-no" id="sheet-no"></div>
-      </article>
-    </div>
-    <div class="pg-nav">
-      <button class="btn small" id="pg-prev" aria-label="الصفحة السابقة">السابقة ›</button>
       <input id="pg-range" type="range" min="1" max="604" step="1" dir="rtl" aria-label="الانتقال إلى صفحة">
-      <button class="btn small" id="pg-next" aria-label="الصفحة التالية">‹ التالية</button>
-    </div>`;
+    </div>
+    <div id="sent-top"></div>
+    <div id="pages"></div>
+    <div id="sent-bot"></div>`;
 
-  const sheet = $('#sheet'), body = $('#sheet-body'), range = $('#pg-range');
-  let cur = 0, raf = 0;
+  const list = $('#pages'), sentTop = $('#sent-top'), sentBot = $('#sent-bot'), range = $('#pg-range'), bar = $('.reader-bar');
+  let first = 0, last = 0, cur = 0, ticking = false, moved = false;
+  const barH = () => bar.offsetHeight;
 
-  function fit() {
-    cancelAnimationFrame(raf);
-    raf = requestAnimationFrame(() => {
-      body.classList.toggle('scroll', !S.fitPage);
-      if (!S.fitPage) { body.style.fontSize = ''; return; }
-      let lo = 14, hi = S.fontSize;
-      body.style.fontSize = hi + 'px';
-      if (body.scrollHeight <= body.clientHeight + 1) return;
-      while (lo < hi) {
-        const mid = Math.ceil((lo + hi) / 2);
-        body.style.fontSize = mid + 'px';
-        if (body.scrollHeight <= body.clientHeight + 1) lo = mid; else hi = mid - 1;
-      }
-      body.style.fontSize = lo + 'px';
-    });
-  }
-
-  function render(pn, dir) {
-    cur = pn;
+  function pageHTML(pn) {
     const a0 = PAGES.p[pn - 1], a1 = pn < 604 ? PAGES.p[pn] - 1 : 6236;
     const bms = store.get('bookmarks', []);
     const chunks = [];
@@ -802,79 +811,124 @@ async function viewPage(root, p, focus) {
       const sr = q[sn - 1];
       if (an === 1) {
         if (flow) { chunks.push(`<p class="flow">${flow}</p>`); flow = ''; }
-        chunks.push(`<div class="sura-banner">${surahName(sr)}</div>`);
+        chunks.push(`<div class="sura-banner" data-sura="${sn}">${surahName(sr)}</div>`);
         if (sn !== 1 && sn !== 9) chunks.push(`<div class="bism">${BISM}</div>`);
       }
       flow += `<span class="ay${bms.includes(bmKey(sn, an)) ? ' bm' : ''}" data-s="${sn}" data-a="${an}">${sr.v[an - 1]} <span class="mk">﴿${AR(an)}﴾</span></span> `;
     }
     if (flow) chunks.push(`<p class="flow">${flow}</p>`);
-    body.innerHTML = chunks.join('');
-    body.scrollTop = 0;
-    sheet.classList.toggle('short', pn <= 2);
-    sheet.classList.remove('t-next', 't-prev');
-    if (dir) { void sheet.offsetWidth; sheet.classList.add(dir > 0 ? 't-next' : 't-prev'); }
+    const [fs] = ayahAt(a0);
+    return `<article class="sheet" data-p="${pn}">
+      <header class="sheet-head"><span>${surahName(q[fs - 1])}</span><span>الجزء ${AR(juzOfId(a0))}</span></header>
+      <div class="sheet-body">${chunks.join('')}</div>
+      <div class="sheet-no">${AR(pn)}</div></article>`;
+  }
+
+  const sheetEl = pn => list.querySelector(`.sheet[data-p="${pn}"]`);
+  const scrollToEl = el => window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - barH() - 10, behavior: 'auto' });
+
+  function setWindow(pn) {
+    first = Math.max(1, pn - 1); last = Math.min(604, pn + 2);
+    let h = '';
+    for (let i = first; i <= last; i++) h += pageHTML(i);
+    list.innerHTML = h;
+  }
+  function appendPages(n) {
+    const to = Math.min(604, last + n);
+    if (to <= last) return;
+    let h = '';
+    for (let i = last + 1; i <= to; i++) h += pageHTML(i);
+    list.insertAdjacentHTML('beforeend', h);
+    last = to;
+  }
+  function prependPages(n) {
+    const from = Math.max(1, first - n);
+    if (from >= first) return;
+    let h = '';
+    for (let i = from; i < first; i++) h += pageHTML(i);
+    const before = document.documentElement.scrollHeight;
+    list.insertAdjacentHTML('afterbegin', h);
+    first = from;
+    window.scrollBy(0, document.documentElement.scrollHeight - before);
+    highlight();
+  }
+
+  function setCurrent(pn) {
+    cur = pn;
+    const a0 = PAGES.p[pn - 1];
     const [fs, fa] = ayahAt(a0);
     $('#rt-sura').textContent = surahName(q[fs - 1]);
     $('#rt-juz').textContent = 'الجزء ' + AR(juzOfId(a0)) + '، صفحة ' + AR(pn);
-    $('#sheet-no').textContent = AR(pn);
     range.value = pn;
     history.replaceState(null, '', '#/page/' + pn);
-    if (!(P.s && P.a && pageOf(P.s, P.a) === pn && !$('#player').hidden)) store.set('last', { s: fs, a: fa });
-    fit();
-    highlight();
+    store.set('last', { s: fs, a: fa });
   }
-  const go = n => { if (n >= 1 && n <= 604 && n !== cur) render(n, n > cur ? 1 : -1); };
+  function updateCurrent() {
+    const probe = barH() + 40;
+    for (const el of list.children) {
+      if (el.getBoundingClientRect().bottom > probe) { const pn = +el.dataset.p; if (pn !== cur) setCurrent(pn); return; }
+    }
+  }
+  function onScroll() {
+    if (ticking) return;
+    ticking = true;
+    requestAnimationFrame(() => {
+      ticking = false;
+      if (last < 604 && sentBot.getBoundingClientRect().top < innerHeight + 1600) appendPages(3);
+      if (first > 1 && sentTop.getBoundingClientRect().bottom > -1600) prependPages(3);
+      updateCurrent();
+    });
+  }
+  const jump = pn => { setWindow(pn); const el = sheetEl(pn); if (el) scrollToEl(el); setCurrent(pn); highlight(); };
 
-  READER = { ensureVisible(sn, an) { const t = pageOf(sn, an); if (t !== cur) render(t, t > cur ? 1 : -1); } };
+  READER = {
+    ensureVisible(sn, an) {
+      const pn = pageOf(sn, an);
+      if (pn >= first && pn <= last) return false;
+      setWindow(pn); highlight();
+      return true;
+    }
+  };
 
-  body.addEventListener('click', e => {
+  list.addEventListener('click', e => {
     const ay = e.target.closest('.ay');
     if (ay) selectAyah(+ay.dataset.s, +ay.dataset.a);
   });
-  $('#pg-prev').onclick = () => go(cur - 1);
-  $('#pg-next').onclick = () => go(cur + 1);
-  range.addEventListener('input', () => { $('#sheet-no').textContent = AR(range.value); });
-  range.addEventListener('change', () => go(+range.value));
-  $('#fs-').onclick = () => { S.fontSize = Math.max(20, S.fontSize - 2); saveS(); fit(); };
-  $('#fs\\+').onclick = () => { S.fontSize = Math.min(54, S.fontSize + 2); saveS(); fit(); };
-  $('#fit-btn').onclick = e => {
-    S.fitPage = !S.fitPage; saveS();
-    e.currentTarget.setAttribute('aria-pressed', S.fitPage);
-    toast(S.fitPage ? 'النص يتلاءم مع حجم الصفحة' : 'حجم الخط ثابت مع تمرير داخل الصفحة');
-    fit();
+  range.addEventListener('input', () => { $('#rt-juz').textContent = 'صفحة ' + AR(range.value); });
+  range.addEventListener('change', () => jump(+range.value));
+  const resize = delta => {
+    S.fontSize = Math.min(54, Math.max(20, S.fontSize + delta)); saveS(); applyFont();
+    const pn = cur, el = sheetEl(pn); if (el) scrollToEl(el);
   };
+  $('#fs-').onclick = () => resize(-2);
+  $('#fs\\+').onclick = () => resize(2);
 
-  // page turning: swipe right = next page (the book opens from the right)
-  const wrap = $('#sheet-wrap');
-  let tx = 0, ty = 0, tt = 0;
-  wrap.addEventListener('touchstart', e => { const t = e.changedTouches[0]; tx = t.clientX; ty = t.clientY; tt = Date.now(); }, { passive: true });
-  wrap.addEventListener('touchend', e => {
-    const t = e.changedTouches[0], dx = t.clientX - tx, dy = t.clientY - ty;
-    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.6 && Date.now() - tt < 800) go(dx > 0 ? cur + 1 : cur - 1);
-  }, { passive: true });
-  const onKey = e => {
-    if (/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
-    if (e.key === 'ArrowLeft') go(cur + 1);
-    if (e.key === 'ArrowRight') go(cur - 1);
-  };
-  document.addEventListener('keydown', onKey);
-  window.addEventListener('playerchange', fit);
-  window.addEventListener('splayerchange', fit);
-  window.addEventListener('resize', fit);
-  document.fonts?.ready.then(fit);
+  ['touchstart', 'wheel', 'keydown', 'mousedown'].forEach(ev => window.addEventListener(ev, () => { moved = true; }, { passive: true, once: true }));
+  window.addEventListener('scroll', onScroll, { passive: true });
 
-  render(Math.min(604, Math.max(1, p || 1)), 0);
+  // initial position
+  const start = Math.min(604, Math.max(1, p || 1));
+  setWindow(start);
+  setCurrent(start);
+  const firstEl = sheetEl(start);
+  if (focus && focus.sura) {
+    const b = list.querySelector(`.sura-banner[data-sura="${focus.sura}"]`);
+    if (b) scrollToEl(b);
+  } else if (!(focus && focus.a) && firstEl && start > 1) scrollToEl(firstEl);
   if (P.autoStart) { const x = P.autoStart; P.autoStart = null; selectAyah(x.s, x.a, { play: true, scroll: true }); }
-  else if (focus && focus.a) selectAyah(focus.s, focus.a);
+  else if (focus && focus.a) selectAyah(focus.s, focus.a, { scroll: true });
+  document.fonts?.ready.then(() => {
+    if (moved) return;
+    if (focus && focus.sura) { const b = list.querySelector(`.sura-banner[data-sura="${focus.sura}"]`); if (b) scrollToEl(b); }
+    else if (focus && focus.a) highlight(true);
+    else if (start > 1 && sheetEl(start)) scrollToEl(sheetEl(start));
+  });
+  requestAnimationFrame(onScroll);
 
   return () => {
     READER = null;
     root.classList.remove('reader');
-    document.removeEventListener('keydown', onKey);
-    window.removeEventListener('playerchange', fit);
-    window.removeEventListener('splayerchange', fit);
-    window.removeEventListener('resize', fit);
-    cancelAnimationFrame(raf);
+    window.removeEventListener('scroll', onScroll);
   };
 }
 
@@ -1430,7 +1484,6 @@ function viewSettings(root) {
         <input type="range" id="fs" min="20" max="54" step="2" value="${S.fontSize}"></label>
       <div class="switch-row"><label for="bism">قراءة البسملة قبل أول آية في السورة</label><input class="switch" type="checkbox" id="bism" ${S.bism ? 'checked' : ''}></div>
       <div class="switch-row"><label for="cont">متابعة التشغيل إلى السورة التالية</label><input class="switch" type="checkbox" id="cont" ${S.continueSurah ? 'checked' : ''}></div>
-      <div class="switch-row"><label for="fitpage">ملاءمة نص الصفحة لحجم الشاشة تلقائيًا</label><input class="switch" type="checkbox" id="fitpage" ${S.fitPage ? 'checked' : ''}></div>
     </section>
 
     <section class="card set-group">
@@ -1460,7 +1513,6 @@ function viewSettings(root) {
   bind('reciter', el => { S.reciter = el.value; });
   bind('bism', el => { S.bism = el.checked; });
   bind('cont', el => { S.continueSurah = el.checked; });
-  bind('fitpage', el => { S.fitPage = el.checked; });
   bind('theme', el => { S.theme = el.value; applyTheme(); });
   $('#fs').addEventListener('input', e => { S.fontSize = +e.target.value; $('#fs-val').textContent = AR(S.fontSize); applyFont(); saveS(); });
   $('#notif').onclick = async () => { toast((await askNotifications()) ? 'الإشعارات مفعّلة' : 'لم يتم تفعيل الإشعارات'); };
