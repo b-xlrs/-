@@ -459,3 +459,88 @@ body::before {
 }
 #tabs, #player { background: var(--surface-solid); }
 .search-bar { background: transparent; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+
+/* =====================================================================
+   Mushaf pages
+   ===================================================================== */
+body { --pl-h: 0px; }
+body.has-player { --pl-h: 100px; }
+body.has-splayer { --pl-h: 150px; }
+body.has-splayer #view { padding-bottom: calc(var(--tab-h) + var(--safe-b) + 170px); }
+#view.reader { padding: calc(8px + var(--safe-t)) 10px calc(var(--tab-h) + var(--safe-b) + 8px); }
+body.has-player #view.reader, body.has-splayer #view.reader { padding-bottom: calc(var(--tab-h) + var(--safe-b) + var(--pl-h) + 8px); }
+.reader-top { margin-bottom: 6px; }
+.rt-title { display: flex; flex-direction: column; align-items: center; line-height: 1.25; text-align: center; }
+.rt-title strong { font-family: var(--display); font-size: 17px; font-weight: 500; }
+.rt-title span { font-size: 12.5px; }
+.reader-top button[aria-pressed="true"] { color: var(--accent); }
+.sheet-wrap { touch-action: pan-y; }
+.sheet {
+  position: relative;
+  height: calc(100vh - var(--safe-t) - var(--tab-h) - var(--safe-b) - var(--pl-h) - 132px);
+  height: calc(100dvh - var(--safe-t) - var(--tab-h) - var(--safe-b) - var(--pl-h) - 132px);
+  min-height: 320px;
+  padding: 20px 18px 34px;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface-solid) 90%, var(--accent) 10%), var(--surface-solid));
+  border: 1px solid var(--line); border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, .26),
+    -4px 0 0 -1px var(--surface-2), -8px 0 0 -2px var(--line),
+    4px 0 0 -1px var(--surface-2), 8px 0 0 -2px var(--line);
+}
+.sheet::before { content: ''; position: absolute; inset: 7px; border: 1.5px solid var(--accent); border-radius: 8px; opacity: .5; pointer-events: none; }
+.sheet::after { content: ''; position: absolute; inset: 11px; border: 1px solid var(--line); border-radius: 5px; pointer-events: none; }
+.sheet-no { position: absolute; inset: auto 0 9px 0; text-align: center; color: var(--accent); font-family: var(--display); font-size: 15px; }
+.sheet-body {
+  height: 100%; overflow: hidden; display: flex; flex-direction: column;
+  font-family: var(--quran); font-size: var(--q-size); line-height: 2.05;
+}
+.sheet-body.scroll { overflow-y: auto; }
+.sheet.short .sheet-body { justify-content: center; }
+.flow { margin: 0; text-align: justify; text-align-last: center; word-spacing: .04em; }
+.sura-banner {
+  margin: 6px 0; padding: 0 10px; text-align: center; font-size: 1.12em; line-height: 1.75;
+  color: var(--accent); background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 10px;
+}
+.sheet .bism { font-size: 1.04em; margin: 2px 0 4px; }
+.sheet.t-next { animation: turnNext .28s ease-out; }
+.sheet.t-prev { animation: turnPrev .28s ease-out; }
+@keyframes turnNext { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+@keyframes turnPrev { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+.pg-nav { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.pg-nav input[type="range"] { flex: 1; accent-color: var(--accent); min-width: 0; }
+
+/* =====================================================================
+   Recitals (full surahs)
+   ===================================================================== */
+.rec-link { text-decoration: none; color: inherit; }
+.rec-head { display: flex; align-items: center; gap: 14px; }
+.rec-head h1 { font-family: var(--display); font-size: 24px; font-weight: 500; }
+.rec-head .rec-av { width: 64px; height: 64px; font-size: 30px; flex: none; }
+.rec-banner {
+  display: flex; align-items: center; gap: 14px; text-decoration: none;
+  padding: 12px 14px; border-radius: var(--r); border: 1px solid var(--accent); background: var(--accent-soft);
+}
+.rec-banner > span:last-child { display: flex; flex-direction: column; font-size: 13.5px; }
+.rec-banner strong { font-family: var(--display); font-weight: 500; font-size: 17px; }
+.rec-banner .mi { width: 44px; height: 44px; border-radius: 12px; background: var(--surface-2); display: grid; place-items: center; color: var(--accent); flex: none; }
+.rec-banner svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.surah-list .sr {
+  display: flex; width: 100%; align-items: center; gap: 14px; padding: 12px 2px;
+  background: none; border: 0; border-bottom: 1px solid var(--line); text-align: start; color: inherit; font: inherit; cursor: pointer;
+}
+.sr .sr-play { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); color: var(--accent); flex: none; }
+.sr.on .s-name { color: var(--accent); }
+.sr.on .sr-play { background: var(--accent); color: var(--accent-ink); }
+#splayer {
+  position: fixed; inset: auto 8px calc(var(--tab-h) + var(--safe-b) + 8px) 8px;
+  max-width: 624px; margin: 0 auto; z-index: 31;
+  background: var(--surface-solid); border: 1px solid var(--line); border-radius: 18px;
+  padding: 10px 12px 6px; box-shadow: 0 8px 28px rgba(0, 0, 0, .3);
+  display: flex; flex-direction: column; gap: 2px;
+}
+#splayer[hidden] { display: none; }
+.sp-seek { display: flex; align-items: center; gap: 10px; }
+.sp-seek input { flex: 1; min-width: 0; accent-color: var(--accent); }
+.sp-seek span { font-size: 12px; color: var(--muted); min-width: 38px; text-align: center; direction: ltr; }
+#splayer .pl-btns button { min-width: 40px; }
+#splayer #sp-rate { font-size: 13px; }
