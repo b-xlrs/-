@@ -1,4 +1,4 @@
-const VERSION = 'noor-v7';
+const VERSION = 'noor-v8';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'css/fonts.css', 'js/app.js', 'js/scene.js', 'js/lib/adhan.umd.min.js',
   'fonts/reem-kufi-arabic-500-normal.woff2', 'fonts/reem-kufi-arabic-600-normal.woff2', 'fonts/reem-kufi-latin-400-normal.woff2',
@@ -9,7 +9,7 @@ const SHELL = [
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -34,9 +34,19 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  // app files: cache first, refresh in background
+  // app files: code is network-first (updates show immediately), big static data is cache-first
   if (url.origin === location.origin) {
+    const isCode = req.mode === 'navigate' || /\.(html|js|css|webmanifest)$/.test(url.pathname) || url.pathname.endsWith('/');
     e.respondWith(caches.open(VERSION).then(async c => {
+      if (isCode) {
+        try {
+          const r = await fetch(req, { cache: 'no-cache' });
+          if (r.ok) c.put(req, r.clone());
+          return r;
+        } catch {
+          return (await c.match(req, { ignoreSearch: true })) || (await c.match('index.html'));
+        }
+      }
       const hit = await c.match(req, { ignoreSearch: true });
       const net = fetch(req).then(r => { if (r.ok) c.put(req, r.clone()); return r; }).catch(() => hit);
       return hit || net;

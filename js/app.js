@@ -1526,7 +1526,15 @@ applyTheme();
 applyFont();
 matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
-  navigator.serviceWorker.register('sw.js').catch(() => { /* offline support unavailable */ });
+  // when a new version of the app takes over, reload once so the update shows immediately
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloaded) return;
+    reloaded = true;
+    location.reload();
+  });
+  navigator.serviceWorker.register('sw.js').then(reg => { reg.update().catch(() => {}); }).catch(() => { /* offline support unavailable */ });
 }
 loadQuran().catch(() => { /* retried when opened */ });
 route();
