@@ -9,6 +9,12 @@
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const AR = n => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+/* Intl formatters are slow to create: build each one once */
+const _dtf = {};
+function dtf(locale, opts) {
+  const k = locale + JSON.stringify(opts);
+  return _dtf[k] || (_dtf[k] = new Intl.DateTimeFormat(locale, opts));
+}
 const pad = (n, l = 2) => String(n).padStart(l, '0');
 /* "now" – supports ?at=HH:MM to preview how the app looks at another time of day */
 let CLOCK_OFFSET = 0;
@@ -130,7 +136,8 @@ const DEFAULTS = {
   bism: true,
   continueSurah: false,
   theme: 'dark',
-  themeV: 2
+  themeV: 2,
+  heroMode: 'photo'
 };
 const S = Object.assign({}, DEFAULTS, store.get('settings', {}));
 S.adhan = Object.assign({}, DEFAULTS.adhan, S.adhan);
@@ -144,6 +151,7 @@ function setLoc(l) {
   loc = l;
   store.set('loc', l);
   scheduleAdhan();
+  paintAppbar();
 }
 
 function applyTheme() {
@@ -157,7 +165,7 @@ function applyFont() { document.documentElement.style.setProperty('--q-size', S.
 /* ---------- time helpers ---------- */
 const tzOpt = () => (loc.tz ? { timeZone: loc.tz } : {});
 function fmt12(d) {
-  const p = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit', hourCycle: 'h23', ...tzOpt() }).formatToParts(d);
+  const p = dtf('en-GB', { hour: 'numeric', minute: '2-digit', hourCycle: 'h23', ...tzOpt() }).formatToParts(d);
   const h = +p.find(x => x.type === 'hour').value, m = p.find(x => x.type === 'minute').value;
   return { t: `${h % 12 || 12}:${m}`, s: h < 12 ? 'ص' : 'م' };
 }
@@ -170,11 +178,11 @@ function durText(ms) {
   return h ? `${AR(h)} س` : `${AR(mm)} د`;
 }
 function minutesOfDay(d) {
-  const p = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', ...tzOpt() }).formatToParts(d);
+  const p = dtf('en-GB', { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23', ...tzOpt() }).formatToParts(d);
   const g = t => +p.find(x => x.type === t).value;
   return g('hour') * 60 + g('minute') + g('second') / 60;
 }
-function dayKey(d) { return new Intl.DateTimeFormat('en-CA', { ...tzOpt() }).format(d); }
+function dayKey(d) { return dtf('en-CA', { ...tzOpt() }).format(d); }
 
 function calc(date) {
   const c = new adhan.Coordinates(loc.lat, loc.lng);
@@ -314,11 +322,23 @@ async function route() {
   else if (h === '#/settings') { tab = 'settings'; fn = () => viewSettings(root); }
   else { location.hash = '#/'; return; }
 
+  document.body.dataset.route = tab;
+  document.body.classList.toggle('is-reader', /^#\/(surah|page)\//.test(h));
   $$('#tabs a').forEach(a => {
     if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
   window.scrollTo(0, 0);
-  const c = await fn();
+  if (!QURAN && /^#\/(quran|surah|page|recitations|reciters)/.test(h)) root.innerHTML = '<div class="loading" role="status" aria-label="جارٍ التحميل"><i></i></div>';
+  let c;
+  try { c = await fn(); }
+  catch (err) {
+    console.error(err);
+    if (token === routeToken) {
+      root.innerHTML = '<div class="card stack"><h2>تعذّر تحميل هذا القسم</h2><p class="muted" style="margin:0">تحقق من الاتصال بالإنترنت ثم حاول مرة أخرى.</p><button class="btn primary" id="retry" type="button">إعادة المحاولة</button></div>';
+      $('#retry').onclick = () => route();
+    }
+    return;
+  }
   if (token !== routeToken) { if (c) c(); return; }
   cleanup = c || null;
 }
@@ -399,11 +419,11 @@ function dateStripHTML(now) {
   const first = hijriMonthStart(0), days = [];
   let d = first;
   do { days.push(d); d = addDays(d, 1); } while (hparts(d).d !== 1);
-  const wd = new Intl.DateTimeFormat('ar-u-nu-arab', { weekday: 'short' });
+  const wd = dtf('ar-SY-u-nu-arab', { weekday: 'short' });
   const today = noon(now);
-  const month = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { month: 'long', year: 'numeric' }).format(days[Math.floor(days.length / 2)]);
-  const g1 = new Intl.DateTimeFormat('ar-u-nu-arab', { month: 'long' }).format(days[0]);
-  const g2 = new Intl.DateTimeFormat('ar-u-nu-arab', { month: 'long', year: 'numeric' }).format(days[days.length - 1]);
+  const month = dtf('ar-SA-u-ca-islamic-umalqura', { month: 'long', year: 'numeric' }).format(days[Math.floor(days.length / 2)]);
+  const g1 = dtf('ar-SY-u-nu-arab', { month: 'long' }).format(days[0]);
+  const g2 = dtf('ar-SY-u-nu-arab', { month: 'long', year: 'numeric' }).format(days[days.length - 1]);
   const items = days.map(day => {
     const h = hparts(day), o = occOf(h);
     const cls = ['ds-day'];
@@ -427,18 +447,15 @@ async function viewToday(root) {
   const now0 = nowD();
   const T0 = calc(now0);
   const hdate = now0 >= T0.maghrib ? addDays(now0, 1) : now0;
-  const hijri = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(hdate);
-  const greg = new Intl.DateTimeFormat('ar-u-nu-arab', { weekday: 'long', day: 'numeric', month: 'long', ...tzOpt() }).format(now0);
+  const hijri = dtf('ar-SA-u-ca-islamic-umalqura', { day: 'numeric', month: 'long', year: 'numeric' }).format(hdate);
+  const greg = dtf('ar-SY-u-nu-arab', { weekday: 'long', day: 'numeric', month: 'long', ...tzOpt() }).format(now0);
   const last = store.get('last', null);
   root.classList.add('home');
 
   root.innerHTML = `
   <section class="hero" id="hero">
     <div class="scene" id="scene"></div>
-    <header class="topbar">
-      <div class="brand">${MOSQUE}<span>نُور</span></div>
-      <button class="loc-chip" id="loc-chip" type="button">${PIN}${loc.n}</button>
-    </header>
+    <div class="hero-photo" id="hero-photo"></div>
     <div class="hero-info">
       <div class="hero-date"><b>${hijri}</b> · ${greg}</div>
       <div class="hero-lbl" id="nx-lbl"></div>
@@ -466,7 +483,6 @@ async function viewToday(root) {
     </section>
   </div>`;
 
-  $('#loc-chip').onclick = () => { location.hash = '#/settings'; };
   const geo = $('#geo');
   if (geo) geo.onclick = () => useMyLocation(() => route());
 
@@ -480,10 +496,12 @@ async function viewToday(root) {
     if (S.adhan[k]) { await askNotifications(); toast('سيعمل الأذان في وقته عندما يكون التطبيق مفتوحًا'); }
   });
 
-  // optional real photo: drop it at assets/img/hero.jpg
-  const img = new Image();
-  img.onload = () => { const h = $('#hero'); if (h) { h.style.setProperty('--photo', 'url(assets/img/hero.jpg)'); h.classList.add('has-photo'); } };
-  img.src = 'assets/img/hero.jpg';
+  // real photo of the Haram (own file first, then Wikimedia Commons); the drawn scene stays underneath as fallback
+  const heroEl = $('#hero');
+  if (S.heroMode === 'photo') {
+    if (HERO_OK) applyHeroPhoto(heroEl, HERO_OK);
+    else tryPhotos(HERO_PHOTOS, url => { if (url) { HERO_OK = url; if (heroEl.isConnected) applyHeroPhoto(heroEl, url); } });
+  }
 
   const strip = $('#cal-strip');
   requestAnimationFrame(() => {
@@ -495,7 +513,7 @@ async function viewToday(root) {
   let lastMinute = -1;
   function paint(now) {
     const T = calc(now), nx = nextPrayer(now);
-    $('#scene').innerHTML = HaramScene.render(HaramScene.skyState(sceneInput(now)));
+    if (!$('#hero').classList.contains('has-photo')) $('#scene').innerHTML = HaramScene.render(HaramScene.skyState(sceneInput(now)));
     $('#p-list').innerHTML = rowsHTML(now, T, nx);
     const curP = [...PRAYERS].reverse().find(p => T[p.k] <= now);
     $('#cur-phase').textContent = !curP ? 'قبل الفجر' : curP.k === 'sunrise' ? 'بعد الشروق' : 'وقت ' + curP.n;
@@ -798,7 +816,8 @@ async function viewPage(root, p, focus) {
     <div id="sent-bot"></div>`;
 
   const list = $('#pages'), sentTop = $('#sent-top'), sentBot = $('#sent-bot'), range = $('#pg-range'), bar = $('.reader-bar');
-  let first = 0, last = 0, cur = 0, ticking = false, moved = false;
+  let first = 0, last = 0, cur = 0, ticking = false, moved = false, persistT = 0;
+  const MAXP = 24;
   const barH = () => bar.offsetHeight;
 
   function pageHTML(pn) {
@@ -835,56 +854,93 @@ async function viewPage(root, p, focus) {
   }
   function appendPages(n) {
     const to = Math.min(604, last + n);
-    if (to <= last) return;
+    if (to <= last) return false;
     let h = '';
     for (let i = last + 1; i <= to; i++) h += pageHTML(i);
     list.insertAdjacentHTML('beforeend', h);
     last = to;
+    return true;
   }
   function prependPages(n) {
     const from = Math.max(1, first - n);
-    if (from >= first) return;
+    if (from >= first) return false;
     let h = '';
     for (let i = from; i < first; i++) h += pageHTML(i);
     const before = document.documentElement.scrollHeight;
     list.insertAdjacentHTML('afterbegin', h);
     first = from;
     window.scrollBy(0, document.documentElement.scrollHeight - before);
+    return true;
+  }
+
+  /* Memory/CPU: pages far from the reader are emptied (their height is kept), and re-created when approached. */
+  const HOT = 2, COLD_AT = 5;
+  function heat(el) {
+    const pn = +el.dataset.p;
+    const above = el.getBoundingClientRect().bottom < barH();
+    const oldH = el.offsetHeight;
+    el.insertAdjacentHTML('afterend', pageHTML(pn));
+    const fresh = el.nextElementSibling;
+    el.remove();
+    if (above) window.scrollBy(0, fresh.offsetHeight - oldH);
+    return fresh;
+  }
+  function tidy() {
+    for (const el of [...list.children]) {
+      const d = Math.abs(+el.dataset.p - cur), cold = el.classList.contains('cold');
+      if (d > COLD_AT && !cold) { el.style.height = el.offsetHeight + 'px'; el.innerHTML = ''; el.classList.add('cold'); }
+      else if (d <= HOT && cold) heat(el);
+    }
     highlight();
   }
 
+  let commitTimer = 0;
   function setCurrent(pn) {
     cur = pn;
     const a0 = PAGES.p[pn - 1];
-    const [fs, fa] = ayahAt(a0);
-    $('#rt-sura').textContent = surahName(q[fs - 1]);
+    $('#rt-sura').textContent = surahName(q[ayahAt(a0)[0] - 1]);
     $('#rt-juz').textContent = 'الجزء ' + AR(juzOfId(a0)) + '، صفحة ' + AR(pn);
     range.value = pn;
-    history.replaceState(null, '', '#/page/' + pn);
-    store.set('last', { s: fs, a: fa });
+    clearTimeout(commitTimer);
+    commitTimer = setTimeout(() => {
+      const [fs, fa] = ayahAt(PAGES.p[cur - 1]);
+      history.replaceState(null, '', '#/page/' + cur);
+      store.set('last', { s: fs, a: fa });
+    }, 400);
+    tidy();
   }
   function updateCurrent() {
-    const probe = barH() + 40;
-    for (const el of list.children) {
-      if (el.getBoundingClientRect().bottom > probe) { const pn = +el.dataset.p; if (pn !== cur) setCurrent(pn); return; }
+    const probe = barH() + 40, kids = list.children;
+    let lo = 0, hi = kids.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (kids[mid].getBoundingClientRect().bottom > probe) hi = mid; else lo = mid + 1;
     }
+    const pn = +kids[lo].dataset.p;
+    if (pn !== cur) setCurrent(pn);
   }
   function onScroll() {
     if (ticking) return;
     ticking = true;
     requestAnimationFrame(() => {
       ticking = false;
-      if (last < 604 && sentBot.getBoundingClientRect().top < innerHeight + 1600) appendPages(3);
-      if (first > 1 && sentTop.getBoundingClientRect().bottom > -1600) prependPages(3);
+      let more = false;
+      if (last < 604 && sentBot.getBoundingClientRect().top < innerHeight + 2200) more = appendPages(1);
+      else if (first > 1 && sentTop.getBoundingClientRect().bottom > -2200) more = prependPages(1);
       updateCurrent();
+      if (more) onScroll();
     });
   }
-  const jump = pn => { setWindow(pn); const el = sheetEl(pn); if (el) scrollToEl(el); setCurrent(pn); highlight(); };
+  const jump = pn => { setWindow(pn); cur = 0; const el = sheetEl(pn); if (el) scrollToEl(el); setCurrent(pn); highlight(); };
 
   READER = {
     ensureVisible(sn, an) {
       const pn = pageOf(sn, an);
-      if (pn >= first && pn <= last) return false;
+      if (pn >= first && pn <= last) {
+        const el = sheetEl(pn);
+        if (el && el.classList.contains('cold')) { heat(el); return true; }
+        return false;
+      }
       setWindow(pn); highlight();
       return true;
     }
@@ -928,6 +984,7 @@ async function viewPage(root, p, focus) {
   return () => {
     READER = null;
     root.classList.remove('reader');
+    clearTimeout(persistT);
     window.removeEventListener('scroll', onScroll);
   };
 }
@@ -935,7 +992,7 @@ async function viewPage(root, p, focus) {
 /* =====================================================================
    Hijri calendar + occasions
    ===================================================================== */
-const HIJRI_NUM = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura', { day: 'numeric', month: 'numeric', year: 'numeric' });
+const HIJRI_NUM = dtf('en-u-ca-islamic-umalqura', { day: 'numeric', month: 'numeric', year: 'numeric' });
 function hparts(d) {
   const o = {};
   for (const p of HIJRI_NUM.formatToParts(d)) if (p.type === 'day' || p.type === 'month' || p.type === 'year') o[p.type] = +p.value;
@@ -996,96 +1053,207 @@ function hijriMonthStart(offset) {
   return first;
 }
 
-function viewCalendar(root) {
-  let offset = 0;
-  let selected = noon(nowD());
-  const today = noon(nowD());
-  const WD = ['السبت', 'الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة'];
-  const hMonthYear = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { month: 'long', year: 'numeric' });
-  const hFull = new Intl.DateTimeFormat('ar-SA-u-ca-islamic-umalqura', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-  const gFull = new Intl.DateTimeFormat('ar-u-nu-arab', { day: 'numeric', month: 'long', year: 'numeric' });
-  const gMonth = new Intl.DateTimeFormat('ar-u-nu-arab', { month: 'long', year: 'numeric' });
+/* ---------- special info: moon, month facts, year progress ---------- */
+const SYNODIC = 29.530588853;
+function moonInfo(date) {
+  const days = (date.getTime() - Date.UTC(2000, 0, 6, 18, 14)) / 86400000;
+  let age = days % SYNODIC; if (age < 0) age += SYNODIC;
+  const frac = (1 - Math.cos(2 * Math.PI * age / SYNODIC)) / 2;
+  const name = (age < 1.85 || age >= 27.68) ? 'محاق' : age < 5.54 ? 'هلال متزايد' : age < 9.22 ? 'تربيع أول'
+    : age < 12.91 ? 'أحدب متزايد' : age < 16.61 ? 'بدر' : age < 20.3 ? 'أحدب متناقص' : age < 23.99 ? 'تربيع أخير' : 'هلال متناقص';
+  return { age, frac, name, p: age / SYNODIC };
+}
+function moonSVG(p, size = 72) {
+  const r = 30, cx = 32, cy = 32, k = Math.cos(2 * Math.PI * p), rx = Math.abs(k) * r;
+  const sweepT = p < 0.5 ? (k > 0 ? 0 : 1) : (k > 0 ? 1 : 0);
+  const lit = p < 0.5
+    ? `M${cx},${cy - r} A${r},${r} 0 0 1 ${cx},${cy + r} A${rx.toFixed(2)},${r} 0 0 ${sweepT} ${cx},${cy - r} Z`
+    : `M${cx},${cy - r} A${r},${r} 0 0 0 ${cx},${cy + r} A${rx.toFixed(2)},${r} 0 0 ${sweepT} ${cx},${cy - r} Z`;
+  return `<svg viewBox="0 0 64 64" width="${size}" height="${size}" aria-hidden="true"><circle cx="32" cy="32" r="30" fill="var(--surface-2)" stroke="var(--line)" stroke-width="1.5"/><path d="${lit}" fill="var(--accent)"/></svg>`;
+}
+const HIJRI_MONTHS_INFO = [
+  'أول شهور السنة الهجرية وأحد الأشهر الحُرُم، وفيه يوم عاشوراء (العاشر).',
+  'ثاني شهور السنة الهجرية.',
+  'شهر مولد النبي ﷺ على المشهور (الثاني عشر منه)، وشهر الهجرة إلى المدينة.',
+  'رابع الشهور الهجرية، ويُعرف أيضًا بربيع الثاني.',
+  'خامس الشهور الهجرية.',
+  'سادس الشهور الهجرية، ويسبق شهر رجب.',
+  'من الأشهر الحُرُم، وفيه ذكرى الإسراء والمعراج على المشهور (السابع والعشرون).',
+  'يسبق رمضان، وكان النبي ﷺ يُكثر من الصيام فيه.',
+  'شهر الصيام وفيه أُنزل القرآن، وفيه ليلة القدر.',
+  'فيه عيد الفطر، ويُستحب صيام ست أيام منه.',
+  'من الأشهر الحُرُم، ويسبق شهر ذي الحجة.',
+  'شهر الحج، ومن الأشهر الحُرُم، وفيه يوم عرفة وعيد الأضحى والعشر الأوائل.'
+];
+const HARAM_MONTHS = [1, 7, 11, 12];
+function hijriMonthLen(date) {
+  const start = addDays(date, -(hparts(date).d - 1));
+  let d = addDays(start, 28);
+  while (hparts(d).d !== 1) d = addDays(d, 1);
+  return Math.round((noon(d) - noon(start)) / 86400000);
+}
+function hijriYearInfo(date) {
+  const h = hparts(date);
+  let start = addDays(date, -(h.d - 1));
+  for (let m = h.m; m > 1; m--) { const prev = addDays(start, -1); start = addDays(prev, -(hparts(prev).d - 1)); }
+  let end = start;
+  for (let m = 0; m < 12; m++) { let d = addDays(end, 28); while (hparts(d).d !== 1) d = addDays(d, 1); end = d; }
+  return { day: Math.round((noon(date) - noon(start)) / 86400000) + 1, total: Math.round((noon(end) - noon(start)) / 86400000) };
+}
+function gregYearInfo(date) {
+  const y = date.getFullYear();
+  const day = Math.round((noon(date) - new Date(y, 0, 1, 12)) / 86400000) + 1;
+  const total = Math.round((new Date(y + 1, 0, 1, 12) - new Date(y, 0, 1, 12)) / 86400000);
+  const t = new Date(Date.UTC(y, date.getMonth(), date.getDate()));
+  const dn = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - dn);
+  const week = Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
+  return { day, total, week };
+}
 
-  root.innerHTML = `<div class="stack">
-    <h1>التقويم الهجري</h1>
-    <div class="cal-head">
-      <button class="btn small" id="cal-prev" aria-label="الشهر السابق">›</button>
-      <div class="cal-title"><strong id="cal-h"></strong><span id="cal-g" class="muted"></span></div>
-      <button class="btn small" id="cal-next" aria-label="الشهر التالي">‹</button>
+function viewCalendar(root) {
+  let mode = store.get('calmode', 'hijri');
+  let offset = 0, gOffset = 0;
+  const today = noon(nowD());
+  let selected = today;
+  const hMonthYear = dtf('ar-SA-u-ca-islamic-umalqura', { month: 'long', year: 'numeric' });
+  const hMonth = dtf('ar-SA-u-ca-islamic-umalqura', { month: 'long' });
+  const hFull = dtf('ar-SA-u-ca-islamic-umalqura', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const gFull = dtf('ar-SY-u-nu-arab', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  const gDate = dtf('ar-SY-u-nu-arab', { day: 'numeric', month: 'long', year: 'numeric' });
+  const gMonthYear = dtf('ar-SY-u-nu-arab', { month: 'long', year: 'numeric' });
+
+  root.innerHTML = `<div class="q-bar">
+      <h1>التقويم</h1>
+      <div class="seg" role="tablist" aria-label="نوع التقويم">
+        <button role="tab" id="seg-h" type="button">التقويم الهجري</button>
+        <button role="tab" id="seg-g" type="button">التقويم الميلادي</button>
+      </div>
     </div>
-    <div class="card cal-card">
-      <div class="cal-wd">${['سبت', 'أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'].map(w => `<span>${w}</span>`).join('')}</div>
-      <div class="cal-grid" id="cal-grid"></div>
-      <div class="cal-legend"><span><i class="dot major"></i>مناسبة</span><span><i class="dot white"></i>الأيام البيض</span><span><i class="dot ram"></i>رمضان</span></div>
-    </div>
-    <button class="btn small" id="cal-today" type="button" hidden>العودة إلى اليوم</button>
-    <div class="card stack" id="cal-day"></div>
-    <section><h2 class="sec">المناسبات القادمة</h2><ul class="occ-list" id="cal-up"></ul></section>
-    <p class="muted" style="font-size:13px;margin:0">التاريخ حسب تقويم أم القرى، وقد يختلف يومًا واحدًا عن إعلان رؤية الهلال في بلدك.</p>
-  </div>`;
+    <div class="stack">
+      <div class="cal-head">
+        <button class="btn small" id="cal-prev" aria-label="الشهر السابق">›</button>
+        <div class="cal-title"><strong id="cal-h"></strong><span id="cal-g" class="muted"></span></div>
+        <button class="btn small" id="cal-next" aria-label="الشهر التالي">‹</button>
+      </div>
+      <div class="card cal-card">
+        <div class="cal-wd">${['سبت', 'أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة'].map(w => `<span>${w}</span>`).join('')}</div>
+        <div class="cal-grid" id="cal-grid"></div>
+        <div class="cal-legend"><span><i class="dot major"></i>مناسبة</span><span><i class="dot white"></i>الأيام البيض</span><span><i class="dot ram"></i>رمضان</span></div>
+      </div>
+      <button class="btn small" id="cal-today" type="button" hidden>العودة إلى اليوم</button>
+      <div class="card stack" id="cal-day"></div>
+      <section><div class="sec-h"><h2>معلومات مميّزة</h2><span class="muted" id="info-when"></span></div><div class="stack" id="cal-info"></div></section>
+      <section><div class="sec-h"><h2>المناسبات القادمة</h2></div><ul class="occ-list" id="cal-up"></ul></section>
+      <p class="muted" style="font-size:13px;margin:0">التاريخ الهجري حسب تقويم أم القرى، وقد يختلف يومًا واحدًا عن إعلان رؤية الهلال في بلدك. طور القمر تقريبي.</p>
+    </div>`;
+
+  const cellClasses = (day, h) => {
+    const o = occOf(h), cls = ['day'];
+    if (sameDay(day, today)) cls.push('today');
+    if (sameDay(day, selected)) cls.push('sel');
+    if (o && o.major) cls.push('major'); else if (o) cls.push('occ');
+    if (h.m === 9) cls.push('ram');
+    if (isWhiteDay(h)) cls.push('white');
+    if (day.getDay() === 5) cls.push('fri');
+    return cls.join(' ');
+  };
 
   function renderGrid() {
-    const first = hijriMonthStart(offset);
-    const days = [];
-    let d = first;
-    do { days.push(d); d = addDays(d, 1); } while (hparts(d).d !== 1);
-    const mid = days[Math.floor(days.length / 2)];
-    $('#cal-h').textContent = hMonthYear.format(mid);
-    const g1 = gMonth.format(days[0]), g2 = gMonth.format(days[days.length - 1]);
-    $('#cal-g').textContent = g1 === g2 ? g1 : `${g1} – ${g2}`;
-    $('#cal-today').hidden = offset === 0 && sameDay(selected, today);
-
-    const lead = (first.getDay() + 1) % 7; // Saturday-first week
+    let days, lead;
+    if (mode === 'hijri') {
+      const first = hijriMonthStart(offset);
+      days = [];
+      let d = first;
+      do { days.push(d); d = addDays(d, 1); } while (hparts(d).d !== 1);
+      $('#cal-h').textContent = hMonthYear.format(days[Math.floor(days.length / 2)]);
+      const g1 = gMonthYear.format(days[0]), g2 = gMonthYear.format(days[days.length - 1]);
+      $('#cal-g').textContent = g1 === g2 ? g1 : `${g1} – ${g2}`;
+      lead = (first.getDay() + 1) % 7;
+      $('#cal-today').hidden = offset === 0 && sameDay(selected, today);
+    } else {
+      const first = new Date(today.getFullYear(), today.getMonth() + gOffset, 1, 12);
+      const n = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+      days = Array.from({ length: n }, (_, i) => new Date(first.getFullYear(), first.getMonth(), i + 1, 12));
+      $('#cal-h').textContent = gMonthYear.format(first);
+      const m1 = hMonth.format(days[0]), m2 = hMonth.format(days[days.length - 1]);
+      $('#cal-g').textContent = (m1 === m2 ? m1 : `${m1} – ${m2}`) + ' ' + AR(hparts(days[0]).y) + ' هـ';
+      lead = (first.getDay() + 1) % 7;
+      $('#cal-today').hidden = gOffset === 0 && sameDay(selected, today);
+    }
     let html = '<i></i>'.repeat(lead);
     for (const day of days) {
       const h = hparts(day);
-      const o = occOf(h);
-      const cls = ['day'];
-      if (sameDay(day, today)) cls.push('today');
-      if (sameDay(day, selected)) cls.push('sel');
-      if (o && o.major) cls.push('major');
-      else if (o) cls.push('occ');
-      if (h.m === 9) cls.push('ram');
-      if (isWhiteDay(h)) cls.push('white');
-      if (day.getDay() === 5) cls.push('fri');
-      html += `<button class="${cls.join(' ')}" data-t="${+day}" aria-label="${hFull.format(day)}"><b>${AR(h.d)}</b><small>${day.getDate()}</small></button>`;
+      const label = mode === 'hijri'
+        ? `<b>${AR(h.d)}</b><small>${day.getDate()}</small>`
+        : `<b>${AR(day.getDate())}</b><small>${h.d === 1 ? hMonth.format(day) : AR(h.d)}</small>`;
+      html += `<button class="${cellClasses(day, h)}" data-t="${+day}" aria-label="${hFull.format(day)}">${label}</button>`;
     }
     $('#cal-grid').innerHTML = html;
+    $('#seg-h').setAttribute('aria-selected', mode === 'hijri');
+    $('#seg-g').setAttribute('aria-selected', mode === 'greg');
   }
 
   function renderDay() {
-    const h = hparts(selected);
-    const o = occOf(h);
-    const T = calc(selected);
-    const tags = [];
+    const h = hparts(selected), o = occOf(h), T = calc(selected), tags = [];
     if (o) tags.push(`<span class="tag major">${o.n}</span>`);
+    if (HARAM_MONTHS.includes(h.m)) tags.push('<span class="tag">من الأشهر الحُرُم</span>');
     if (h.m === 9) tags.push('<span class="tag">شهر رمضان</span>');
-    if (isWhiteDay(h)) tags.push('<span class="tag">من الأيام البيض، يُستحب صيامها</span>');
-    if (selected.getDay() === 1 || selected.getDay() === 4) tags.push('<span class="tag">يوم اثنين أو خميس، يُستحب صيامه</span>');
+    if (isWhiteDay(h)) tags.push('<span class="tag">من الأيام البيض</span>');
+    if (selected.getDay() === 1 || selected.getDay() === 4) tags.push('<span class="tag">يوم اثنين أو خميس</span>');
+    if (selected.getDay() === 5) tags.push('<span class="tag">يوم الجمعة</span>');
+    const main = mode === 'hijri' ? hFull.format(selected) : gFull.format(selected);
+    const sub = mode === 'hijri' ? gDate.format(selected) : hFull.format(selected);
     $('#cal-day').innerHTML = `
-      <div><div class="day-h">${hFull.format(selected)}</div><div class="muted">${gFull.format(selected)}</div></div>
+      <div><div class="day-h">${main}</div><div class="muted">${sub}</div></div>
       ${tags.length ? `<div class="tags">${tags.join('')}</div>` : ''}
       <ul class="times mini">${PRAYERS.map(p => `<li><span>${p.n}</span><span class="t">${fmtTimeHtml(T[p.k])}</span></li>`).join('')}</ul>
       <div class="muted" style="font-size:13px">المواقيت حسب ${loc.n}</div>`;
   }
 
+  function renderInfo() {
+    const h = hparts(selected), mo = moonInfo(selected), len = hijriMonthLen(selected);
+    const hy = hijriYearInfo(selected), gy = gregYearInfo(selected), left = len - h.d;
+    $('#info-when').textContent = sameDay(selected, today) ? 'اليوم' : gDate.format(selected);
+    $('#cal-info').innerHTML = `
+      <div class="card moon-card">
+        ${moonSVG(mo.p)}
+        <div><div class="mc-name">${mo.name}</div>
+          <div class="muted">عمر القمر ${AR(Math.floor(mo.age))} يومًا، الإضاءة ${AR(Math.round(mo.frac * 100))}٪</div></div>
+      </div>
+      <div class="info-grid">
+        <div class="stat"><small>اليوم من الشهر الهجري</small><b>${AR(h.d)} <i>من</i> ${AR(len)}</b></div>
+        <div class="stat"><small>المتبقي من الشهر</small><b>${left === 0 ? 'آخر يوم' : left === 1 ? 'يوم واحد' : AR(left) + ' أيام'}</b></div>
+        <div class="stat"><small>اليوم من السنة الهجرية</small><b>${AR(hy.day)} <i>من</i> ${AR(hy.total)}</b></div>
+        <div class="stat"><small>اليوم من السنة الميلادية</small><b>${AR(gy.day)} <i>من</i> ${AR(gy.total)}</b></div>
+        <div class="stat"><small>الأسبوع من السنة</small><b>${AR(gy.week)}</b></div>
+        <div class="stat"><small>السنة الهجرية</small><b>${AR(h.y)} هـ</b></div>
+      </div>
+      <div class="card month-card">
+        <div class="mo-h"><strong>شهر ${hMonth.format(selected)}</strong>${HARAM_MONTHS.includes(h.m) ? '<span class="tag major">من الأشهر الحُرُم</span>' : ''}</div>
+        <p>${HIJRI_MONTHS_INFO[h.m - 1]}</p>
+      </div>`;
+  }
+
   function renderUpcoming() {
-    const list = upcomingOccasions(5);
-    $('#cal-up').innerHTML = list.map(x => `<li class="${x.major ? 'major' : ''}">
-      <div><strong>${x.name}</strong><div class="muted">${gFull.format(x.date)}</div></div>
+    $('#cal-up').innerHTML = upcomingOccasions(5).map(x => `<li class="${x.major ? 'major' : ''}">
+      <div><strong>${x.name}</strong><div class="muted">${gDate.format(x.date)}</div></div>
       <span class="when">${whenLabel(x.days)}</span></li>`).join('');
   }
 
-  $('#cal-prev').onclick = () => { offset--; renderGrid(); };
-  $('#cal-next').onclick = () => { offset++; renderGrid(); };
-  $('#cal-today').onclick = () => { offset = 0; selected = today; renderGrid(); renderDay(); };
+  const paintAll = () => { renderGrid(); renderDay(); renderInfo(); };
+  const setMode = m => { mode = m; store.set('calmode', m); paintAll(); };
+  $('#seg-h').onclick = () => setMode('hijri');
+  $('#seg-g').onclick = () => setMode('greg');
+  $('#cal-prev').onclick = () => { if (mode === 'hijri') offset--; else gOffset--; renderGrid(); };
+  $('#cal-next').onclick = () => { if (mode === 'hijri') offset++; else gOffset++; renderGrid(); };
+  $('#cal-today').onclick = () => { offset = 0; gOffset = 0; selected = today; paintAll(); };
   $('#cal-grid').addEventListener('click', e => {
     const b = e.target.closest('.day');
     if (!b) return;
     selected = noon(new Date(+b.dataset.t));
-    renderGrid(); renderDay();
+    renderGrid(); renderDay(); renderInfo();
   });
-  renderGrid(); renderDay(); renderUpcoming();
+  paintAll(); renderUpcoming();
 }
 
 /* =====================================================================
@@ -1488,22 +1656,24 @@ function viewSettings(root) {
 
     <section class="card set-group">
       <h2>المظهر</h2>
+      <label class="field">صورة الصفحة الرئيسية
+        <select id="hero"><option value="photo">صورة حقيقية للحرم (تُحمَّل من الإنترنت)</option><option value="scene">رسم يتغير مع وقت الصلاة</option></select></label>
       <label class="field">السمة
         <select id="theme"><option value="auto">تلقائي حسب الجهاز</option><option value="dark">داكن</option><option value="light">فاتح</option></select></label>
     </section>
 
-    <p class="muted" style="font-size:13px">نص المصحف من مشروع Tanzil عبر حزمة quran-json، وحساب المواقيت بمكتبة Adhan، والتلاوات من everyayah.com.</p>
+    <p class="muted" style="font-size:13px">نص المصحف من مشروع Tanzil عبر حزمة quran-json، وحساب المواقيت بمكتبة Adhan، والتلاوات من everyayah.com وmp3quran.net. صورة الحرم: Tab59 وAl Jazeera English عبر Wikimedia Commons (CC BY-SA 2.0).</p>
   </div>`;
 
   $('#theme').value = S.theme;
+  $('#hero').value = S.heroMode;
   const bind = (id, fn) => $('#' + id).addEventListener('change', e => { fn(e.target); saveS(); });
 
   $('#geo').onclick = () => useMyLocation(() => { $('#cur-loc').textContent = loc.n; });
   bind('city', el => {
     const c = CITIES[+el.value];
     if (!c) return;
-    S.method = c.m; $('#method').value = c.m;
-    setLoc({ n: c.n, lat: c.lat, lng: c.lng, tz: c.tz });
+    chooseCity(+el.value); $('#method').value = c.m;
     $('#cur-loc').textContent = c.n;
     toast('تم تحديد المدينة وطريقة الحساب');
   });
@@ -1514,9 +1684,120 @@ function viewSettings(root) {
   bind('bism', el => { S.bism = el.checked; });
   bind('cont', el => { S.continueSurah = el.checked; });
   bind('theme', el => { S.theme = el.value; applyTheme(); });
+  bind('hero', el => { S.heroMode = el.value; toast('يُطبَّق في الصفحة الرئيسية'); });
   $('#fs').addEventListener('input', e => { S.fontSize = +e.target.value; $('#fs-val').textContent = AR(S.fontSize); applyFont(); saveS(); });
   $('#notif').onclick = async () => { toast((await askNotifications()) ? 'الإشعارات مفعّلة' : 'لم يتم تفعيل الإشعارات'); };
   $('#test').onclick = () => { notify('تجربة الأذان', 'هكذا سيظهر التنبيه'); playAdhan('تجربة الأذان'); };
+}
+
+/* ---------- hero photo ---------- */
+const HERO_PHOTOS = [
+  'assets/img/hero.jpg',
+  'https://commons.wikimedia.org/wiki/Special:FilePath/Mosqu%C3%A9e_Masjid_el_Haram_%C3%A0_la_Mecque.jpg?width=1280',
+  'https://commons.wikimedia.org/wiki/Special:FilePath/Al-Haram_mosque_-_Flickr_-_Al_Jazeera_English.jpg?width=1280'
+];
+let HERO_OK = null;
+function tryPhotos(list, done) {
+  const next = i => {
+    if (i >= list.length) return done(null);
+    const im = new Image();
+    const to = setTimeout(() => { im.onload = im.onerror = null; next(i + 1); }, 7000);
+    im.onload = () => { clearTimeout(to); done(list[i]); };
+    im.onerror = () => { clearTimeout(to); next(i + 1); };
+    im.referrerPolicy = 'no-referrer';
+    im.src = list[i];
+  };
+  next(0);
+}
+function applyHeroPhoto(h, url) {
+  const abs = new URL(url, document.baseURI).href;   // absolute, so the CSS variable never resolves against css/
+  $('#hero-photo', h).style.backgroundImage = `url("${abs}")`;
+  h.classList.add('has-photo');
+}
+
+/* ---------- app bar + dialogs (location, notifications) ---------- */
+function paintAppbar() {
+  const n = $('#ab-loc-name'); if (n) n.textContent = loc.n;
+  const dot = $('#ab-bell .dot');
+  if (dot) dot.hidden = !('Notification' in window) || Notification.permission === 'granted';
+}
+function closeDialog() {
+  const d = $('#dlg'); if (!d) return;
+  d.remove(); document.body.classList.remove('no-scroll');
+  document.removeEventListener('keydown', dlgKey);
+  paintAppbar();
+}
+function dlgKey(e) { if (e.key === 'Escape') closeDialog(); }
+function openDialog(title, html, mount) {
+  closeDialog();
+  const d = document.createElement('div');
+  d.id = 'dlg';
+  d.innerHTML = `<div class="dlg-bg"></div><section class="dlg-pn" role="dialog" aria-modal="true" aria-label="${title}">
+    <div class="dlg-grab"></div>
+    <div class="dlg-hd"><h2>${title}</h2><button class="dlg-x" type="button" aria-label="إغلاق">✕</button></div>
+    <div class="dlg-bd">${html}</div></section>`;
+  document.body.appendChild(d);
+  document.body.classList.add('no-scroll');
+  $('.dlg-bg', d).onclick = closeDialog;
+  $('.dlg-x', d).onclick = closeDialog;
+  document.addEventListener('keydown', dlgKey);
+  if (mount) mount(d);
+  $('.dlg-x', d).focus();
+}
+function chooseCity(i) {
+  const c = CITIES[i]; if (!c) return;
+  S.method = c.m; saveS();
+  setLoc({ n: c.n, lat: c.lat, lng: c.lng, tz: c.tz });
+}
+function openLocationSheet() {
+  openDialog('الموقع', `
+    <div class="dlg-row"><span class="muted">الموقع الحالي</span><strong>${loc.n}${loc.fallback ? ' (افتراضي)' : ''}</strong></div>
+    <button class="btn primary ico-btn" id="dl-geo" type="button">${PIN}استخدم موقعي الحالي</button>
+    <label class="field">أو اختر مدينة
+      <select id="dl-city"><option value="">— اختر —</option>${CITIES.map((c, i) => `<option value="${i}">${c.n}</option>`).join('')}</select></label>
+    <p class="muted dlg-note">طريقة الحساب: ${METHODS[S.method]}. يمكن تغييرها من الإعدادات.</p>`, d => {
+    $('#dl-geo', d).onclick = () => useMyLocation(() => { closeDialog(); route(); });
+    $('#dl-city', d).onchange = e => { if (e.target.value === '') return; chooseCity(+e.target.value); toast('تم تحديد المدينة وطريقة الحساب'); closeDialog(); route(); };
+  });
+}
+function nextAdhanText() {
+  const now = nowD(), cand = [];
+  for (const off of [0, 1]) {
+    const T = calc(addDays(now, off));
+    for (const p of PRAYERS) if (p.adhan && S.adhan[p.k] && T[p.k] > now) cand.push({ n: p.n, at: T[p.k] });
+  }
+  cand.sort((a, b) => a.at - b.at);
+  const x = cand[0];
+  if (!x) return 'لا توجد تنبيهات مفعّلة.';
+  const sec = Math.floor((x.at - now) / 1000), hh = Math.floor(sec / 3600), mm = Math.floor(sec % 3600 / 60);
+  return `التنبيه القادم: ${x.n} بعد ${hh ? AR(hh) + ' س ' : ''}${AR(mm)} د`;
+}
+function permState() {
+  if (!('Notification' in window)) return ['غير مدعومة في هذا المتصفح', 'off'];
+  return { granted: ['مفعّلة', 'on'], denied: ['محظورة من إعدادات المتصفح', 'off'], default: ['غير مفعّلة بعد', 'off'] }[Notification.permission];
+}
+function openNotifSheet() {
+  const [txt, st] = permState();
+  const granted = 'Notification' in window && Notification.permission === 'granted';
+  openDialog('الإشعارات والأذان', `
+    <div class="dlg-row"><span>حالة الإشعارات</span><b class="pill ${st}" id="dn-state">${txt}</b></div>
+    <button class="btn primary" id="dn-ask" type="button" ${granted || !('Notification' in window) ? 'hidden' : ''}>تفعيل الإشعارات</button>
+    <div class="dn-list">${PRAYERS.filter(p => p.adhan).map(p => `
+      <div class="switch-row"><label for="dn-${p.k}">أذان ${p.n}</label><input class="switch" type="checkbox" id="dn-${p.k}" data-k="${p.k}" ${S.adhan[p.k] ? 'checked' : ''}></div>`).join('')}</div>
+    <div class="switch-row"><label for="dn-sound">تشغيل صوت الأذان</label><input class="switch" type="checkbox" id="dn-sound" ${S.adhanSound ? 'checked' : ''}></div>
+    <p class="dlg-next" id="dn-next">${nextAdhanText()}</p>
+    <button class="btn" id="dn-test" type="button">تجربة الأذان</button>
+    <p class="muted dlg-note">الأذان والإشعار يعملان والتطبيق مفتوح أو في الخلفية. المتصفحات لا تضمن التنبيه والتطبيق مغلق تمامًا.</p>`, d => {
+    const refresh = () => { const [t2, s2] = permState(); const el = $('#dn-state', d); el.textContent = t2; el.className = 'pill ' + s2; $('#dn-ask', d).hidden = Notification.permission === 'granted'; paintAppbar(); };
+    $('#dn-ask', d).onclick = async () => { await askNotifications(); refresh(); };
+    $$('input[data-k]', d).forEach(i => i.addEventListener('change', async () => {
+      S.adhan[i.dataset.k] = i.checked; saveS(); scheduleAdhan();
+      $('#dn-next', d).textContent = nextAdhanText();
+      if (i.checked && 'Notification' in window && Notification.permission === 'default') { await askNotifications(); refresh(); }
+    }));
+    $('#dn-sound', d).addEventListener('change', e => { S.adhanSound = e.target.checked; saveS(); });
+    $('#dn-test', d).onclick = () => { notify('تجربة الأذان', 'هكذا سيظهر التنبيه'); playAdhan('تجربة الأذان'); };
+  });
 }
 
 /* =====================================================================
@@ -1524,6 +1805,9 @@ function viewSettings(root) {
    ===================================================================== */
 applyTheme();
 applyFont();
+paintAppbar();
+$('#ab-loc').onclick = openLocationSheet;
+$('#ab-bell').onclick = openNotifSheet;
 matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', applyTheme);
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   // when a new version of the app takes over, reload once so the update shows immediately

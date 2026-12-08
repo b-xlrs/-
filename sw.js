@@ -1,11 +1,11 @@
-const VERSION = 'noor-v8';
+const VERSION = 'noor-v11';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'css/fonts.css', 'js/app.js', 'js/scene.js', 'js/lib/adhan.umd.min.js',
   'fonts/reem-kufi-arabic-500-normal.woff2', 'fonts/reem-kufi-arabic-600-normal.woff2', 'fonts/reem-kufi-latin-400-normal.woff2',
   'fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2',
   'fonts/ibm-plex-sans-arabic-latin-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-600-normal.woff2',
   'fonts/amiri-quran-arabic-400-normal.woff2', 'fonts/amiri-quran-latin-400-normal.woff2',
-  'data/quran.json', 'data/pages.json', 'manifest.webmanifest', 'icons/icon.svg', 'assets/img/eagle.svg', 'icons/icon-192.png', 'icons/icon-512.png'
+  'data/quran.json', 'data/pages.json', 'manifest.webmanifest', 'icons/icon.svg', 'assets/img/eagle-gold.svg', 'assets/img/eagle-green.svg', 'icons/icon-192.png', 'icons/icon-512.png'
 ];
 
 self.addEventListener('install', e => {
@@ -39,13 +39,12 @@ self.addEventListener('fetch', e => {
     const isCode = req.mode === 'navigate' || /\.(html|js|css|webmanifest)$/.test(url.pathname) || url.pathname.endsWith('/');
     e.respondWith(caches.open(VERSION).then(async c => {
       if (isCode) {
-        try {
-          const r = await fetch(req, { cache: 'no-cache' });
-          if (r.ok) c.put(req, r.clone());
-          return r;
-        } catch {
-          return (await c.match(req, { ignoreSearch: true })) || (await c.match('index.html'));
-        }
+        // network first, but never wait long: a slow connection must not freeze the app
+        const hit = await c.match(req, { ignoreSearch: true });
+        const net = fetch(req, { cache: 'no-cache' }).then(r => { if (r.ok) c.put(req, r.clone()); return r; }).catch(() => null);
+        const first = await Promise.race([net, new Promise(res => setTimeout(() => res(hit || null), hit ? 2500 : 15000))]);
+        if (first) return first;
+        return (await net) || hit || (await c.match('index.html'));
       }
       const hit = await c.match(req, { ignoreSearch: true });
       const net = fetch(req).then(r => { if (r.ok) c.put(req, r.clone()); return r; }).catch(() => hit);
