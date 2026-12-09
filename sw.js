@@ -1,4 +1,4 @@
-const VERSION = 'noor-v12';
+const VERSION = 'noor-v13';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'css/fonts.css', 'js/app.js', 'js/scene.js', 'js/lib/adhan.umd.min.js',
   'fonts/reem-kufi-arabic-500-normal.woff2', 'fonts/reem-kufi-arabic-600-normal.woff2', 'fonts/reem-kufi-latin-400-normal.woff2',

@@ -137,7 +137,8 @@ const DEFAULTS = {
   continueSurah: false,
   theme: 'dark',
   themeV: 2,
-  heroMode: 'photo'
+  heroMode: 'photo',
+  adhanId: 'a9'
 };
 const S = Object.assign({}, DEFAULTS, store.get('settings', {}));
 S.adhan = Object.assign({}, DEFAULTS.adhan, S.adhan);
@@ -202,8 +203,23 @@ function nextPrayer(now = nowD()) {
 /* =====================================================================
    Adhan: scheduling, sound, notifications
    ===================================================================== */
-const adhanAudio = new Audio('assets/audio/adhan.mp3');
+/* Adhan recordings: streamed from the official "Download Adhans" page of AlAdhan.com (Islamic Network) */
+const ADHAN_CDN = 'https://cdn.aladhan.com/audio/adhans/';
+const ADHANS = [
+  { id: 'a9', name: 'مشاري راشد العفاسي', note: 'التسجيل الأول', url: ADHAN_CDN + 'a9.mp3' },
+  { id: 'a7', name: 'مشاري راشد العفاسي', note: 'تسجيل آخر', url: ADHAN_CDN + 'a7.mp3' },
+  { id: 'a4', name: 'مشاري راشد العفاسي', note: 'تسجيل دبي وان', url: ADHAN_CDN + 'a4.mp3' },
+  { id: 'a11', name: 'منصور الزهراني', note: '', url: ADHAN_CDN + 'a11-mansour-al-zahrani.mp3' },
+  { id: 'a1', name: 'أحمد النفيس', note: '', url: ADHAN_CDN + 'a1.mp3' },
+  { id: 'a2', name: 'الحافظ مصطفى أوزجان', note: 'تركيا', url: ADHAN_CDN + 'a2.mp3' },
+  { id: 'local', name: 'ملف أذان خاص بي', note: 'ضع ملفك في assets/audio/adhan.mp3', url: 'assets/audio/adhan.mp3' },
+  { id: 'chime', name: 'نغمة تنبيه قصيرة', note: 'تعمل بدون إنترنت', chime: true }
+];
+const adhanById = id => ADHANS.find(a => a.id === id) || ADHANS[0];
+const adhanAudio = new Audio();
 adhanAudio.preload = 'none';
+const ADH = { id: null, loading: false, preview: false };
+const adhanEvent = () => window.dispatchEvent(new Event('adhanchange'));
 let adhanTimer = null;
 let lastFired = 0;
 
@@ -236,18 +252,32 @@ function showAdhanBar(show, label = '') {
   bar.querySelector('span').textContent = label;
 }
 
-async function playAdhan(label = 'الأذان') {
+async function playAdhan(label = 'الأذان', id = S.adhanId, preview = false) {
   stopAdhan();
+  const a = adhanById(id);
+  if (a.chime) { chime(); return; }
+  ADH.id = a.id; ADH.loading = true; ADH.preview = preview;
+  adhanEvent();
+  adhanAudio.src = new URL(a.url, document.baseURI).href;
   try {
-    adhanAudio.currentTime = 0;
     await adhanAudio.play();
     showAdhanBar(true, label);
-  } catch {
-    chime(); // adhan.mp3 missing or autoplay blocked
+  } catch (e) {
+    if (e && e.name === 'AbortError') return;   // stopped while loading
+    ADH.id = null; ADH.loading = false; adhanEvent();
+    chime();
+    toast(a.id === 'local' ? 'لم أجد الملف assets/audio/adhan.mp3، شُغّلت نغمة التنبيه.' : 'تعذّر تحميل الأذان. تحقق من الاتصال بالإنترنت. شُغّلت نغمة التنبيه.');
   }
 }
-function stopAdhan() { adhanAudio.pause(); showAdhanBar(false); }
-adhanAudio.addEventListener('ended', () => showAdhanBar(false));
+function stopAdhan() {
+  adhanAudio.pause();
+  ADH.id = null; ADH.loading = false; ADH.preview = false;
+  showAdhanBar(false);
+  adhanEvent();
+}
+adhanAudio.addEventListener('playing', () => { ADH.loading = false; adhanEvent(); });
+adhanAudio.addEventListener('ended', () => { ADH.id = null; ADH.preview = false; showAdhanBar(false); adhanEvent(); });
+adhanAudio.addEventListener('error', () => { if (ADH.id && !ADH.loading) { ADH.id = null; showAdhanBar(false); adhanEvent(); } });
 
 async function notify(title, body) {
   if (!('Notification' in window) || Notification.permission !== 'granted') return;
@@ -323,6 +353,7 @@ async function route() {
   else if ((m = h.match(/^#\/duas\/(\w+)$/))) { tab = 'today'; fn = () => viewAdhkarCat(root, 'd', m[1]); }
   else if (h === '#/qibla') { tab = 'today'; fn = () => viewQibla(root); }
   else if (h === '#/tasbih') { tab = 'today'; fn = () => viewTasbih(root); }
+  else if (h === '#/adhans') { tab = 'settings'; fn = () => viewAdhans(root); }
   else if (h === '#/settings') { tab = 'settings'; fn = () => viewSettings(root); }
   else { location.hash = '#/'; return; }
 
@@ -1648,6 +1679,7 @@ function viewSettings(root) {
     <section class="card set-group">
       <h2>الأذان</h2>
       <div class="switch-row"><label for="sound">تشغيل صوت الأذان</label><input class="switch" type="checkbox" id="sound" ${S.adhanSound ? 'checked' : ''}></div>
+      <a class="pick-row" href="#/adhans"><span><strong>صوت الأذان</strong><span class="muted" id="adhan-cur">${adhanById(S.adhanId).name}${adhanById(S.adhanId).note ? '، ' + adhanById(S.adhanId).note : ''}</span></span><span aria-hidden="true">‹</span></a>
       <div class="row"><button class="btn" id="notif" type="button">تفعيل الإشعارات</button>
         <button class="btn" id="test" type="button">تجربة الأذان</button></div>
       <p class="muted" style="margin:0;font-size:14px">يعمل الأذان والإشعار في وقت الصلاة عندما يكون التطبيق مفتوحًا أو يعمل في الخلفية. المتصفحات لا تسمح بتنبيهات مضمونة والتطبيق مغلق تمامًا.</p>
@@ -1671,7 +1703,7 @@ function viewSettings(root) {
         <select id="theme"><option value="auto">تلقائي حسب الجهاز</option><option value="dark">داكن</option><option value="light">فاتح</option></select></label>
     </section>
 
-    <p class="muted" style="font-size:13px">نص المصحف من مشروع Tanzil عبر حزمة quran-json، وحساب المواقيت بمكتبة Adhan، والتلاوات من everyayah.com وmp3quran.net، والأذكار والأدعية من «حصن المسلم» (مجموعة rn0x/Adhkar-json). صورة الحرم: Tab59 وAl Jazeera English عبر Wikimedia Commons (CC BY-SA 2.0).</p>
+    <p class="muted" style="font-size:13px">نص المصحف من مشروع Tanzil عبر حزمة quran-json، وحساب المواقيت بمكتبة Adhan، والتلاوات من everyayah.com وmp3quran.net، وتسجيلات الأذان من AlAdhan.com (Islamic Network)، والأذكار والأدعية من «حصن المسلم» (مجموعة rn0x/Adhkar-json). صورة الحرم: Tab59 وAl Jazeera English عبر Wikimedia Commons (CC BY-SA 2.0).</p>
   </div>`;
 
   $('#theme').value = S.theme;
@@ -1796,6 +1828,7 @@ function openNotifSheet() {
     <div class="switch-row"><label for="dn-sound">تشغيل صوت الأذان</label><input class="switch" type="checkbox" id="dn-sound" ${S.adhanSound ? 'checked' : ''}></div>
     <p class="dlg-next" id="dn-next">${nextAdhanText()}</p>
     <button class="btn" id="dn-test" type="button">تجربة الأذان</button>
+    <a class="btn" id="dn-pick" href="#/adhans" style="text-align:center;text-decoration:none">اختيار صوت الأذان</a>
     <p class="muted dlg-note">الأذان والإشعار يعملان والتطبيق مفتوح أو في الخلفية. المتصفحات لا تضمن التنبيه والتطبيق مغلق تمامًا.</p>`, d => {
     const refresh = () => { const [t2, s2] = permState(); const el = $('#dn-state', d); el.textContent = t2; el.className = 'pill ' + s2; $('#dn-ask', d).hidden = Notification.permission === 'granted'; paintAppbar(); };
     $('#dn-ask', d).onclick = async () => { await askNotifications(); refresh(); };
@@ -1805,6 +1838,7 @@ function openNotifSheet() {
       if (i.checked && 'Notification' in window && Notification.permission === 'default') { await askNotifications(); refresh(); }
     }));
     $('#dn-sound', d).addEventListener('change', e => { S.adhanSound = e.target.checked; saveS(); });
+    $('#dn-pick', d).addEventListener('click', () => closeDialog());
     $('#dn-test', d).onclick = () => { notify('تجربة الأذان', 'هكذا سيظهر التنبيه'); playAdhan('تجربة الأذان'); };
   });
 }
@@ -1939,6 +1973,41 @@ async function viewAdhkarCat(root, kind, id) {
   });
   $('#adk-reset').onclick = () => { counts.fill(0); save(); paint(); window.scrollTo(0, 0); };
   paint();
+}
+
+/* ---------- View: choose the adhan (preview before picking) ---------- */
+function viewAdhans(root) {
+  root.innerHTML = `<div class="stack">
+    <a class="back" href="#/settings">‹ الإعدادات</a>
+    <div><h1>اختيار الأذان</h1><p class="muted" style="margin:6px 0 0">جرّب كل أذان قبل أن تختاره. المختار هو الذي يُشغَّل وقت الصلاة.</p></div>
+    <div class="adhan-list">${ADHANS.map(a => `
+      <div class="adhan-item" data-id="${a.id}">
+        <button class="adhan-play" type="button" aria-label="تجربة ${a.name}"><span class="ic">▶</span></button>
+        <div class="adhan-info"><strong>${a.name}</strong><small>${a.note || ''}</small></div>
+        <button class="adhan-sel" type="button"></button>
+      </div>`).join('')}</div>
+    <p class="muted" style="font-size:12.5px;margin:0">التسجيلات تُبَثّ من موقع AlAdhan.com (Islamic Network)، وتحتاج اتصالًا بالإنترنت. بدون اتصال تُشغَّل نغمة التنبيه القصيرة. الأذان العادي لا يتضمّن «الصلاة خير من النوم» الخاصة بالفجر.</p>
+  </div>`;
+  const paint = () => $$('.adhan-item', root).forEach(el => {
+    const id = el.dataset.id, on = ADH.id === id, sel = S.adhanId === id;
+    el.classList.toggle('playing', on);
+    el.classList.toggle('sel', sel);
+    $('.ic', el).textContent = on ? (ADH.loading ? '…' : '■') : '▶';
+    $('.adhan-sel', el).textContent = sel ? '✓ المختار' : 'اختيار';
+  });
+  root.addEventListener('click', e => {
+    const item = e.target.closest('.adhan-item');
+    if (!item) return;
+    const id = item.dataset.id, a = adhanById(id);
+    if (e.target.closest('.adhan-play')) {
+      if (ADH.id === id) stopAdhan(); else playAdhan('تجربة: ' + a.name, id, true);
+    } else if (e.target.closest('.adhan-sel')) {
+      S.adhanId = id; saveS(); paint(); toast('تم اختيار: ' + a.name);
+    }
+  });
+  window.addEventListener('adhanchange', paint);
+  paint();
+  return () => { window.removeEventListener('adhanchange', paint); if (ADH.preview) stopAdhan(); };
 }
 
 /* =====================================================================

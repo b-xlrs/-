@@ -36,11 +36,7 @@ python3 -m http.server 8000
 فعّل **GitHub Pages** من إعدادات المستودع (Branch: `main` / root) ثم افتح الرابط من الجوال واختر «إضافة إلى الشاشة الرئيسية».
 
 ## صوت الأذان
-ضع ملف الأذان الذي تريده (بترخيص مناسب) في المسار:
-```
-assets/audio/adhan.mp3
-```
-إذا لم يوجد الملف يُشغَّل نغم تنبيه قصير بدلًا منه.
+من **الإعدادات ← صوت الأذان** تفتح صفحة فيها عدّة أذانات (مشاري العفاسي بثلاثة تسجيلات، منصور الزهراني، أحمد النفيس، الحافظ مصطفى أوزجان) تجرّب كلًا منها بزر التشغيل ثم تختار ما تريد. التسجيلات تُبَثّ من `cdn.aladhan.com` (صفحة «Download Adhans» الرسمية في AlAdhan.com / Islamic Network) وتحتاج إنترنت؛ بدونه تُشغَّل نغمة تنبيه قصيرة. ويمكنك إضافة ملفك الخاص في `assets/audio/adhan.mp3` واختيار «ملف أذان خاص بي». لإضافة أذان آخر عدّل المصفوفة `ADHANS` في `js/app.js`. الأذان العادي لا يتضمّن «الصلاة خير من النوم» الخاصة بالفجر.
 
 ## ملاحظة عن التنبيهات
 متصفحات الويب لا تضمن تنبيهًا في الخلفية والتطبيق مغلق تمامًا. للأذان المضمون مع إغلاق التطبيق يلزم تطبيق أصلي (أو خدمة Push من خادم).
@@ -58,6 +54,7 @@ sw.js               العمل بدون إنترنت
 ## المصادر والتراخيص
 - نص القرآن: مشروع [Tanzil](https://tanzil.net) عبر حزمة [quran-json](https://github.com/risan/quran-json) (CC BY-SA 4.0).
 - حساب المواقيت: [Adhan JS](https://github.com/batoulapps/adhan-js) (MIT).
+- تسجيلات الأذان: [AlAdhan.com / Islamic Network](https://aladhan.com/download-adhans) (تُبَثّ ولا تُضمَّن في المشروع).
 - التلاوات: [EveryAyah](https://everyayah.com) و[MP3Quran](https://mp3quran.net).
 - ترقيم صفحات المصحف: حزمة [quran-meta](https://github.com/TarteelAI/quran-meta) (المصحف المدني).
 - صورة الحرم الافتراضية: Tab59 وAl Jazeera English عبر Wikimedia Commons (CC BY-SA 2.0).
