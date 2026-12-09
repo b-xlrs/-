@@ -317,12 +317,17 @@ async function route() {
   else if ((m = h.match(/^#\/recitations\/([a-z]+)$/))) { tab = 'reciters'; fn = () => viewRecitationReciter(root, m[1]); }
   else if (h === '#/calendar') { tab = 'calendar'; fn = () => viewCalendar(root); }
   else if (h === '#/reciters') { tab = 'reciters'; fn = () => viewReciters(root); }
+  else if (h === '#/adhkar') { tab = 'today'; fn = () => viewCollection(root, 'a'); }
+  else if ((m = h.match(/^#\/adhkar\/(\w+)$/))) { tab = 'today'; fn = () => viewAdhkarCat(root, 'a', m[1]); }
+  else if (h === '#/duas') { tab = 'today'; fn = () => viewCollection(root, 'd'); }
+  else if ((m = h.match(/^#\/duas\/(\w+)$/))) { tab = 'today'; fn = () => viewAdhkarCat(root, 'd', m[1]); }
   else if (h === '#/qibla') { tab = 'today'; fn = () => viewQibla(root); }
   else if (h === '#/tasbih') { tab = 'today'; fn = () => viewTasbih(root); }
   else if (h === '#/settings') { tab = 'settings'; fn = () => viewSettings(root); }
   else { location.hash = '#/'; return; }
 
-  document.body.dataset.route = tab;
+  // only the real Home page gets the floating bar over the hero; sub-pages of Home (adhkar, duas) use the normal bar
+  document.body.dataset.route = (h === '#/' || h === '#') ? 'today' : (tab === 'today' ? 'sub' : tab);
   document.body.classList.toggle('is-reader', /^#\/(surah|page)\//.test(h));
   $$('#tabs a').forEach(a => {
     if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -362,7 +367,9 @@ const TOOL_ICONS = {
   recite: '<svg viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13" width="4" height="7" rx="1.6"/><rect x="17" y="13" width="4" height="7" rx="1.6"/><path d="M10 11v4M12 9v8M14 11v4"/></svg>',
   qibla: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z"/></svg>',
   tasbih: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.6"/></svg>',
-  quran: '<svg viewBox="0 0 24 24"><path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v13c-3-1-6-1-8 1-2-2-5-2-8-1z"/><path d="M12 6v13"/></svg>'
+  quran: '<svg viewBox="0 0 24 24"><path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v13c-3-1-6-1-8 1-2-2-5-2-8-1z"/><path d="M12 6v13"/></svg>',
+  adhkar: '<svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.4"/><path d="M9 2.5v1.6M9 13.9v1.6M2.5 9h1.6M13.9 9h1.6M4.4 4.4l1.1 1.1M12.5 12.5l1.1 1.1M13.6 4.4l-1.1 1.1M5.5 12.5l-1.1 1.1"/><path d="M20 14.5A5.5 5.5 0 1 1 13.5 8a4.3 4.3 0 0 0 6.5 6.5z"/></svg>',
+  duas: '<svg viewBox="0 0 24 24"><path d="M3 11c0 5 4 9 9 9s9-4 9-9"/><path d="M7 11c0-3 2-5 5-5s5 2 5 5"/><path d="M12 2.5v2.6"/></svg>'
 };
 
 /** Everything the hero scene needs, in milliseconds. */
@@ -476,6 +483,8 @@ async function viewToday(root) {
     <section>
       <div class="sec-h"><h2>أدوات</h2></div>
       <div class="tools">
+        <a class="tool" href="#/adhkar"><span class="mi">${TOOL_ICONS.adhkar}</span>الأذكار</a>
+        <a class="tool" href="#/duas"><span class="mi">${TOOL_ICONS.duas}</span>الأدعية</a>
         <a class="tool" href="#/recitations"><span class="mi">${TOOL_ICONS.recite}</span>التلاوات</a>
         <a class="tool" href="#/tasbih"><span class="mi">${TOOL_ICONS.tasbih}</span>التسبيح</a>
         <a class="tool" href="${last ? `#/surah/${last.s}/${last.a}` : '#/quran'}"><span class="mi">${TOOL_ICONS.quran}</span>${last ? 'تابع القراءة' : 'ابدأ القراءة'}</a>
@@ -1662,7 +1671,7 @@ function viewSettings(root) {
         <select id="theme"><option value="auto">تلقائي حسب الجهاز</option><option value="dark">داكن</option><option value="light">فاتح</option></select></label>
     </section>
 
-    <p class="muted" style="font-size:13px">نص المصحف من مشروع Tanzil عبر حزمة quran-json، وحساب المواقيت بمكتبة Adhan، والتلاوات من everyayah.com وmp3quran.net. صورة الحرم: Tab59 وAl Jazeera English عبر Wikimedia Commons (CC BY-SA 2.0).</p>
+    <p class="muted" style="font-size:13px">نص المصحف من مشروع Tanzil عبر حزمة quran-json، وحساب المواقيت بمكتبة Adhan، والتلاوات من everyayah.com وmp3quran.net، والأذكار والأدعية من «حصن المسلم» (مجموعة rn0x/Adhkar-json). صورة الحرم: Tab59 وAl Jazeera English عبر Wikimedia Commons (CC BY-SA 2.0).</p>
   </div>`;
 
   $('#theme').value = S.theme;
@@ -1798,6 +1807,138 @@ function openNotifSheet() {
     $('#dn-sound', d).addEventListener('change', e => { S.adhanSound = e.target.checked; saveS(); });
     $('#dn-test', d).onclick = () => { notify('تجربة الأذان', 'هكذا سيظهر التنبيه'); playAdhan('تجربة الأذان'); };
   });
+}
+
+/* =====================================================================
+   Adhkar & Duas (texts from Hisn al-Muslim) + Quranic duas
+   ===================================================================== */
+let ADHKAR = null;
+async function loadAdhkar() {
+  if (ADHKAR) return ADHKAR;
+  ADHKAR = await fetch('data/adhkar.json').then(r => r.json());
+  return ADHKAR;
+}
+/* [surah, ayah] or [surah, from, to]; the text is taken from the app's own Quran data */
+const Q_DUAS = [[2, 127], [2, 128], [2, 201], [2, 250], [2, 286], [3, 8], [3, 16], [3, 147], [3, 193], [7, 23], [10, 85],
+  [14, 40], [14, 41], [17, 24], [18, 10], [20, 25, 28], [21, 87], [23, 118], [25, 74], [27, 19], [28, 16], [28, 24],
+  [46, 15], [59, 10], [60, 5], [66, 8]];
+function quranDuas(q) {
+  const clean = t => t.replace(/[\u06DE\u06E9]/g, '').trim();
+  return {
+    i: 'q', t: 'أدعية من القرآن الكريم', k: 'd',
+    v: Q_DUAS.map(([sn, a, b]) => {
+      const sr = q[sn - 1], to = b || a;
+      const text = sr.v.slice(a - 1, to).map(clean).join(' ');
+      return { t: `﴿${text}﴾`, c: 1, r: b ? `${surahName(sr)}، الآيات ${AR(a)}–${AR(b)}` : `${surahName(sr)}، الآية ${AR(a)}` };
+    })
+  };
+}
+const adkStore = {
+  get() {
+    const day = dayKey(nowD());
+    const s = store.get('adk', null);
+    return s && s.day === day ? s : { day, p: {} };
+  },
+  save(s) { store.set('adk', s); }
+};
+const adkDone = (cat, kind, st) => {
+  const c = st.p[kind + ':' + cat.i];
+  return !!c && cat.v.every((it, i) => (c[i] || 0) >= it.c);
+};
+
+async function viewCollection(root, kind) {
+  const all = await loadAdhkar(), q = await loadQuran();
+  const cats = all.filter(c => c.k === kind);
+  if (kind === 'd') cats.unshift(quranDuas(q));
+  const base = kind === 'a' ? '#/adhkar' : '#/duas';
+  const title = kind === 'a' ? 'الأذكار' : 'الأدعية';
+  const st = adkStore.get();
+
+  let featured = '';
+  if (kind === 'a') {
+    const now = nowD(), T = calc(now);
+    let id = 2, label = 'أذكار النوم', note = 'قبل أن تنام';
+    if (now >= T.fajr && now < T.dhuhr) { id = 1; label = 'أذكار الصباح'; note = 'الآن وقت أذكار الصباح'; }
+    else if (now >= T.asr && now < T.isha) { id = 1; label = 'أذكار المساء'; note = 'الآن وقت أذكار المساء'; }
+    featured = `<a class="adk-feat" href="${base}/${id}"><span class="mi">${TOOL_ICONS.adhkar}</span><span><small>${note}</small><strong>${label}</strong></span></a>`;
+  }
+
+  root.innerHTML = `<div class="stack">
+    <a class="back" href="#/">‹ الرئيسية</a>
+    <div><h1>${title}</h1><p class="muted" style="margin:6px 0 0">${kind === 'a' ? 'أذكار اليوم والليلة، مع عدّاد لكل ذكر.' : 'أدعية لمختلف المناسبات من القرآن والسنة.'}</p></div>
+    ${featured}
+    <div class="search-bar"><input id="adk-q" type="search" placeholder="ابحث في ${title}" aria-label="بحث" autocomplete="off"></div>
+    <div class="adk-grid" id="adk-grid"></div>
+    <p class="muted" style="font-size:12.5px;margin:0">النصوص من كتاب «حصن المسلم» للشيخ سعيد القحطاني، ضمن مجموعة بيانات مفتوحة؛ راجع الكتاب للتأكد من النص.</p>
+  </div>`;
+
+  const grid = $('#adk-grid');
+  const card = c => {
+    const n = c.v.length;
+    const done = kind === 'a' && adkDone(c, kind, st);
+    return `<a class="adk-card${done ? ' done' : ''}" href="${base}/${c.i}"><b>${c.t}</b><small>${AR(n)} ${n === 1 ? 'نص' : 'نصوص'}${done ? ' ✓' : ''}</small></a>`;
+  };
+  const paint = term => {
+    const t = norm(term || '');
+    const list = t ? cats.filter(c => norm(c.t).includes(t) || c.v.some(i => norm(i.t).includes(t))) : cats;
+    grid.innerHTML = list.length ? list.map(card).join('') : '<p class="muted">لا نتائج. جرّب كلمة أخرى.</p>';
+  };
+  let tm;
+  $('#adk-q').addEventListener('input', e => { clearTimeout(tm); tm = setTimeout(() => paint(e.target.value), 150); });
+  paint('');
+}
+
+async function viewAdhkarCat(root, kind, id) {
+  const all = await loadAdhkar(), q = await loadQuran();
+  const cat = id === 'q' ? quranDuas(q) : all.find(c => String(c.i) === id);
+  const base = kind === 'a' ? '#/adhkar' : '#/duas';
+  if (!cat) { location.hash = base; return; }
+  const key = kind + ':' + cat.i;
+  const st = adkStore.get();
+  const counts = (st.p[key] || []).slice();
+  while (counts.length < cat.v.length) counts.push(0);
+
+  root.innerHTML = `<div class="stack">
+    <a class="back" href="${base}">‹ ${kind === 'a' ? 'الأذكار' : 'الأدعية'}</a>
+    <h1 class="adk-title">${cat.t}</h1>
+    <div class="adk-prog"><div class="bar" aria-hidden="true"><i id="adk-bar"></i></div><span id="adk-txt" class="muted"></span><button class="btn small" id="adk-reset" type="button">إعادة</button></div>
+    <div class="adk-list" id="adk-list">${cat.v.map((it, i) => `
+      <article class="adk-item" data-i="${i}">
+        <p class="adk-text">${it.t}</p>
+        ${it.r ? `<div class="adk-ref">${it.r}</div>` : ''}
+        <button class="adk-count" type="button"></button>
+      </article>`).join('')}</div>
+  </div>`;
+
+  const items = $$('.adk-item', root);
+  const paint = () => {
+    let doneN = 0;
+    items.forEach((el, i) => {
+      const it = cat.v[i], c = counts[i], done = c >= it.c;
+      if (done) doneN++;
+      el.classList.toggle('done', done);
+      const b = $('.adk-count', el);
+      b.setAttribute('aria-label', done ? 'تمّ، اضغط للإعادة' : 'عدّ');
+      b.innerHTML = done ? '<span class="n">✓</span><small>تمّ</small>'
+        : it.c > 1 ? `<span class="n">${AR(it.c - c)}</span><small>متبقٍ من ${AR(it.c)}</small>`
+        : '<span class="n">تمّ</span><small>اضغط بعد القراءة</small>';
+    });
+    $('#adk-bar').style.width = (doneN / cat.v.length * 100) + '%';
+    $('#adk-txt').textContent = `${AR(doneN)} من ${AR(cat.v.length)}`;
+    return doneN;
+  };
+  const save = () => { const s = adkStore.get(); s.p[key] = counts; adkStore.save(s); };
+  $('#adk-list').addEventListener('click', e => {
+    const b = e.target.closest('.adk-count');
+    if (!b) return;
+    const i = +b.closest('.adk-item').dataset.i, it = cat.v[i];
+    if (counts[i] >= it.c) counts[i] = 0; else counts[i]++;
+    if (navigator.vibrate) navigator.vibrate(counts[i] >= it.c ? [40, 30, 40] : 10);
+    save();
+    if (paint() === cat.v.length && counts[i] >= it.c && cat.v.length > 1) toast('أتممت هذا القسم. تقبّل الله منك');
+  });
+  $('#adk-reset').onclick = () => { counts.fill(0); save(); paint(); window.scrollTo(0, 0); };
+  paint();
 }
 
 /* =====================================================================

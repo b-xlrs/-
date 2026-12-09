@@ -738,3 +738,61 @@ body.no-scroll { overflow: hidden; }
 .pill.off { color: var(--muted); }
 @keyframes dlgUp { from { transform: translateY(40px); opacity: .4; } to { transform: none; opacity: 1; } }
 @keyframes dlgFade { from { opacity: 0; } to { opacity: 1; } }
+
+/* =====================================================================
+   Smaller hero (more room for the rest of Home)
+   ===================================================================== */
+.hero { height: clamp(292px, 38vh, 330px); }
+.hero-info { padding: calc(var(--bar-h) + var(--safe-t) + 2px) 20px 0; }
+.hero-date { font-size: 13px; }
+.hero-lbl { margin-top: 8px; font-size: 13px; }
+.hero-name { font-size: 32px; }
+.hero-clock { font-size: 38px; }
+.hero-at { margin-top: 2px; font-size: 13px; }
+
+/* tools: 3 on the first row, 2 wider ones below */
+.tools { grid-template-columns: repeat(6, 1fr); }
+.tool { grid-column: span 2; }
+.tool:nth-child(n+4) { grid-column: span 3; flex-direction: row; justify-content: center; gap: 12px; padding: 12px 8px; }
+.tool:nth-child(n+4) .mi { width: 40px; height: 40px; }
+
+/* =====================================================================
+   Adhkar & Duas
+   ===================================================================== */
+.adk-feat {
+  display: flex; align-items: center; gap: 14px; text-decoration: none; padding: 14px 16px;
+  border-radius: var(--r); border: 1px solid var(--accent); background: var(--accent-soft);
+}
+.adk-feat .mi { width: 48px; height: 48px; border-radius: 14px; background: var(--surface-2); color: var(--accent); display: grid; place-items: center; flex: none; }
+.adk-feat svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.adk-feat > span:last-child { display: flex; flex-direction: column; }
+.adk-feat small { color: var(--muted); font-size: 13px; }
+.adk-feat strong { font-family: var(--display); font-weight: 500; font-size: 22px; line-height: 1.3; }
+.adk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.adk-card {
+  display: flex; flex-direction: column; justify-content: space-between; gap: 6px; min-height: 84px; text-decoration: none;
+  padding: 12px 14px; border-radius: 16px; background: var(--surface); border: 1px solid var(--line);
+}
+.adk-card b { font-weight: 500; font-size: 15px; line-height: 1.5; }
+.adk-card small { color: var(--muted); font-size: 12.5px; }
+.adk-card.done { border-color: var(--accent); }
+.adk-card.done small { color: var(--accent); }
+.adk-title { font-family: var(--display); font-weight: 500; font-size: 24px; line-height: 1.5; }
+.adk-prog { display: flex; align-items: center; gap: 12px; }
+.adk-prog .bar { flex: 1; }
+.adk-list { display: flex; flex-direction: column; gap: 14px; }
+.adk-item {
+  display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 18px 16px 16px;
+  border-radius: var(--r); background: var(--surface); border: 1px solid var(--line);
+}
+.adk-item.done { opacity: .6; border-color: var(--accent); }
+.adk-text { margin: 0; width: 100%; font-family: var(--quran); font-size: calc(var(--q-size) * .85); line-height: 2.1; text-align: justify; text-align-last: center; }
+.adk-ref { color: var(--accent); font-size: 13px; }
+.adk-count {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 112px; min-height: 64px;
+  padding: 6px 18px; border-radius: 18px; border: 1px solid var(--accent); background: var(--accent-soft); color: var(--accent); line-height: 1.2;
+}
+.adk-count .n { font-family: var(--display); font-size: 24px; font-weight: 600; }
+.adk-count small { font-size: 11.5px; color: var(--muted); }
+.adk-item.done .adk-count { background: var(--accent); color: var(--accent-ink); }
+.adk-item.done .adk-count small { color: inherit; }
