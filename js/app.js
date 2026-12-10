@@ -119,11 +119,23 @@ const DHIKR = [
   { t: 'سُبْحَانَ ٱللَّهِ', target: 33 },
   { t: 'ٱلْحَمْدُ لِلَّهِ', target: 33 },
   { t: 'ٱللَّهُ أَكْبَرُ', target: 33 },
+  { t: 'سُبْحَانَ ٱللَّهِ وَبِحَمْدِهِ', target: 100 },
+  { t: 'سُبْحَانَ ٱللَّهِ ٱلْعَظِيمِ وَبِحَمْدِهِ', target: 100 },
   { t: 'لَا إِلَٰهَ إِلَّا ٱللَّهُ', target: 100 },
   { t: 'أَسْتَغْفِرُ ٱللَّهَ', target: 100 },
   { t: 'لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِٱللَّهِ', target: 100 },
-  { t: 'ٱللَّهُمَّ صَلِّ وَسَلِّمْ عَلَىٰ نَبِيِّنَا مُحَمَّدٍ', target: 100 }
+  { t: 'ٱللَّهُمَّ صَلِّ وَسَلِّمْ عَلَىٰ نَبِيِّنَا مُحَمَّدٍ', target: 100 },
+  { t: 'سُبْحَانَ ٱللَّهِ وَٱلْحَمْدُ لِلَّهِ وَلَا إِلَٰهَ إِلَّا ٱللَّهُ وَٱللَّهُ أَكْبَرُ', target: 100 },
+  { t: 'لَا إِلَٰهَ إِلَّا ٱللَّهُ وَحْدَهُ لَا شَرِيكَ لَهُ، لَهُ ٱلْمُلْكُ وَلَهُ ٱلْحَمْدُ وَهُوَ عَلَىٰ كُلِّ شَيْءٍ قَدِيرٌ', target: 10 }
 ];
+const BEADS = {
+  pearl: { n: 'لؤلؤ', b: ['#ffffff', '#dfe4ee', '#8d97aa'] },
+  amber: { n: 'عنبر', b: ['#fff0c4', '#e2a73f', '#85540f'] },
+  emerald: { n: 'زمرد', b: ['#d9ffec', '#3dbd87', '#0c553b'] },
+  ruby: { n: 'عقيق', b: ['#ffdadf', '#d34a5b', '#6a1223'] },
+  onyx: { n: 'سبج', b: ['#a3a9b6', '#3b404b', '#0d1015'] },
+  wood: { n: 'خشب', b: ['#ecd0a8', '#a97139', '#4a2a12'] }
+};
 
 /* ---------- settings ---------- */
 const DEFAULTS = {
@@ -138,7 +150,11 @@ const DEFAULTS = {
   theme: 'dark',
   themeV: 2,
   heroMode: 'photo',
-  adhanId: 'a9'
+  adhanId: 'a9',
+  vibrate: true,
+  palette: 'emblem',
+  customBg: '#0B2A4A',
+  customAccent: '#E3C275'
 };
 const S = Object.assign({}, DEFAULTS, store.get('settings', {}));
 S.adhan = Object.assign({}, DEFAULTS.adhan, S.adhan);
@@ -155,11 +171,86 @@ function setLoc(l) {
   paintAppbar();
 }
 
+const isDark = () => S.theme === 'dark' || (S.theme === 'auto' && !matchMedia('(prefers-color-scheme: light)').matches);
 function applyTheme() {
   const r = document.documentElement;
   if (S.theme === 'auto') r.removeAttribute('data-theme'); else r.setAttribute('data-theme', S.theme);
-  const dark = S.theme === 'dark' || (S.theme === 'auto' && !matchMedia('(prefers-color-scheme: light)').matches);
-  $('meta[name="theme-color"]').setAttribute('content', dark ? '#082824' : '#E8EEE8');
+  applyPalette();
+}
+
+/* ---------- colour palettes (the "emblem" one is the CSS default) ---------- */
+const PALETTES = [
+  { id: 'emblem', n: 'الشعار', h: 173, s: 66, a: '#CDB982' },
+  { id: 'sapphire', n: 'ياقوت', h: 222, s: 60, a: '#E3C275' },
+  { id: 'ruby', n: 'عقيق', h: 346, s: 54, a: '#EDBBA6' },
+  { id: 'amethyst', n: 'جَزع', h: 268, s: 46, a: '#D9B8FF' },
+  { id: 'turquoise', n: 'فيروز', h: 190, s: 62, a: '#7FDCD2' },
+  { id: 'forest', n: 'غابة', h: 140, s: 44, a: '#B9DB8E' },
+  { id: 'onyx', n: 'سبج', h: 38, s: 16, a: '#F0B54A' }
+];
+function hexToHsl(hex) {
+  const r = parseInt(hex.slice(1, 3), 16) / 255, g = parseInt(hex.slice(3, 5), 16) / 255, b = parseInt(hex.slice(5, 7), 16) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  let h = 0, sat = 0;
+  if (d) {
+    sat = d / (1 - Math.abs(2 * l - 1));
+    h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+    h = (h * 60 + 360) % 360;
+  }
+  return [Math.round(h), Math.round(sat * 100), Math.round(l * 100)];
+}
+function hslToHex(h, sat, l) {
+  sat /= 100; l /= 100;
+  const k = n => (n + h / 30) % 12, a = sat * Math.min(l, 1 - l);
+  const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+  const x = v => Math.round(255 * v).toString(16).padStart(2, '0');
+  return '#' + x(f(0)) + x(f(8)) + x(f(4));
+}
+const hexA = (hex, a) => `rgba(${parseInt(hex.slice(1, 3), 16)}, ${parseInt(hex.slice(3, 5), 16)}, ${parseInt(hex.slice(5, 7), 16)}, ${a})`;
+function paletteVars(h, sat, accent, dark) {
+  const hs = Math.max(18, Math.min(sat, 70));
+  if (dark) {
+    return {
+      '--bg': `hsl(${h} ${hs}% 9%)`, '--bg-glow': `hsl(${h} ${Math.min(hs + 5, 75)}% 32% / .5)`,
+      '--surface': `hsl(${h} ${Math.min(hs, 48)}% 20% / .66)`, '--surface-2': `hsl(${h} ${Math.min(hs, 40)}% 34% / .5)`,
+      '--surface-solid': `hsl(${h} ${Math.min(hs, 58)}% 13%)`,
+      '--text': `hsl(${h} 24% 91%)`, '--muted': `hsl(${h} 15% 71%)`,
+      '--accent': accent, '--accent-ink': `hsl(${h} ${hs}% 9%)`, '--accent-soft': hexA(accent, .14), '--line': hexA(accent, .2)
+    };
+  }
+  const [ah, as, al] = hexToHsl(accent), acc = `hsl(${ah} ${as}% ${Math.min(al, 33)}%)`;
+  return {
+    '--bg': `hsl(${h} 24% 92%)`, '--bg-glow': 'rgba(255, 255, 255, .85)', '--surface': 'rgba(255, 255, 255, .74)',
+    '--surface-2': `hsl(${h} 55% 15% / .07)`, '--surface-solid': `hsl(${h} 30% 97%)`,
+    '--text': `hsl(${h} 55% 11%)`, '--muted': `hsl(${h} 22% 31%)`,
+    '--accent': acc, '--accent-ink': '#FFFFFF', '--accent-soft': `hsl(${ah} ${as}% ${Math.min(al, 33)}% / .12)`, '--line': `hsl(${h} 55% 15% / .15)`
+  };
+}
+const PAL_VARS = ['--bg', '--bg-glow', '--surface', '--surface-2', '--surface-solid', '--text', '--muted', '--accent', '--accent-ink', '--accent-soft', '--line', '--eagle-img'];
+function paletteSpec() {
+  if (S.palette === 'custom') { const [h, sat] = hexToHsl(S.customBg); return { h, s: sat, a: S.customAccent }; }
+  const p = PALETTES.find(x => x.id === S.palette);
+  return p && p.id !== 'emblem' ? p : null;
+}
+let EAGLE_SVG = null, eagleTok = 0;
+async function setEagle(color, op, tok) {
+  if (!EAGLE_SVG) { try { EAGLE_SVG = await (await fetch('assets/img/eagle-gold.svg')).text(); } catch { return; } }
+  if (tok !== eagleTok) return;
+  const t = EAGLE_SVG.replace(/fill="#[0-9a-fA-F]{6}"/, `fill="${color}"`).replace(/fill-opacity="[^"]*"/, `fill-opacity="${op}"`);
+  document.documentElement.style.setProperty('--eagle-img', `url("data:image/svg+xml,${encodeURIComponent(t)}")`);
+}
+function applyPalette() {
+  const st = document.documentElement.style, dark = isDark(), sp = paletteSpec(), tok = ++eagleTok;
+  let meta;
+  if (!sp) {
+    PAL_VARS.forEach(v => st.removeProperty(v));
+    meta = dark ? '#082824' : '#E8EEE8';
+  } else {
+    Object.entries(paletteVars(sp.h, sp.s, sp.a, dark)).forEach(([k, v]) => st.setProperty(k, v));
+    setEagle(dark ? sp.a : hslToHex(sp.h, 55, 15), dark ? 0.14 : 0.09, tok);
+    meta = dark ? hslToHex(sp.h, Math.max(18, Math.min(sp.s, 70)), 9) : hslToHex(sp.h, 24, 92);
+  }
+  $('meta[name="theme-color"]').setAttribute('content', meta);
 }
 function applyFont() { document.documentElement.style.setProperty('--q-size', S.fontSize + 'px'); }
 
@@ -394,6 +485,32 @@ const ICONS = {
   maghrib: '<svg viewBox="0 0 24 24"><path d="M3 19h18M7 19a5 5 0 0 1 10 0M12 4.5V9M9 7l3 3 3-3M4.5 12l1.4 1.1M19.5 12l-1.4 1.1"/></svg>',
   isha: '<svg viewBox="0 0 24 24"><path d="M17.5 14.6A7.2 7.2 0 1 1 9.4 5a5.6 5.6 0 0 0 8.1 9.6z"/><path d="M18 3.8l.5 1.4 1.4.5-1.4.5-.5 1.4-.5-1.4-1.4-.5 1.4-.5z"/></svg>'
 };
+/* ---------- icon set (stroke icons use currentColor) ---------- */
+const svg = (inner, fill) => `<svg viewBox="0 0 24 24"${fill ? ' class="fill"' : ''} aria-hidden="true">${inner}</svg>`;
+const IC = {
+  play: svg('<path d="M8 5.2v13.6L19.5 12z"/>', 1),
+  pause: svg('<path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.4z"/>', 1),
+  prevAyah: svg('<path d="M18 6.5v11L9 12z"/><path d="M6.5 6v12"/>'),
+  nextAyah: svg('<path d="M6 6.5v11L15 12z"/><path d="M17.5 6v12"/>'),
+  prevSurah: svg('<path d="M13 6l6 6-6 6M5 6l6 6-6 6"/>'),
+  nextSurah: svg('<path d="M11 6l-6 6 6 6M19 6l-6 6 6 6"/>'),
+  bm: svg('<path d="M7 4h10v16l-5-3.6L7 20z"/>'),
+  bmOn: svg('<path d="M7 4h10v16l-5-3.6L7 20z"/>', 1),
+  copy: svg('<rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M5 15.5V6.7A2.2 2.2 0 0 1 7.2 4.5H16"/>'),
+  close: svg('<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>'),
+  back10: svg('<path d="M4.5 12.5a7.5 7.5 0 1 0 2.4-5.5"/><path d="M4.5 4.5V9h4.5"/><path d="M9.6 10.8v4.4M12.6 10.8h2a.8.8 0 0 1 .8.8v2.8a.8.8 0 0 1-.8.8h-2a.8.8 0 0 1-.8-.8v-2.8a.8.8 0 0 1 .8-.8z" stroke-width="1.3"/>'),
+  fwd10: svg('<path d="M19.5 12.5a7.5 7.5 0 1 1-2.4-5.5"/><path d="M19.5 4.5V9H15"/><path d="M9.6 10.8v4.4M12.6 10.8h2a.8.8 0 0 1 .8.8v2.8a.8.8 0 0 1-.8.8h-2a.8.8 0 0 1-.8-.8v-2.8a.8.8 0 0 1 .8-.8z" stroke-width="1.3"/>'),
+  vibrate: svg('<rect x="8" y="4" width="8" height="16" rx="2"/><path d="M4.5 9v6M19.5 9v6M2 11v2M22 11v2"/>'),
+  reset: svg('<path d="M20 12a8 8 0 1 1-2.5-5.8"/><path d="M20 4v4.8h-4.8"/>'),
+  palette: svg('<path d="M12 3a9 9 0 1 0 0 18c1.3 0 2-1 1.6-2.1-.5-1.2.2-2.4 1.6-2.4H17a4 4 0 0 0 4-4c0-5-4.1-9.5-9-9.5z"/><circle cx="7.6" cy="11.2" r="1.1"/><circle cx="10.2" cy="7.2" r="1.1"/><circle cx="15" cy="7.7" r="1.1"/>'),
+  edit: svg('<path d="M4 20h4L19.5 8.5l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>'),
+  triL: svg('<path d="M15 5.5v13L6 12z"/>', 1),
+  triR: svg('<path d="M9 5.5v13L18 12z"/>', 1),
+  check: svg('<path d="M5 12.5l4.5 4.5L19 7.5"/>'),
+  back: svg('<path d="M9 5l7 7-7 7"/>')
+};
+const setIcons = (map, root = document) => Object.entries(map).forEach(([sel, ic]) => { const el = $(sel, root); if (el) el.innerHTML = ic; });
+
 const TOOL_ICONS = {
   recite: '<svg viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13" width="4" height="7" rx="1.6"/><rect x="17" y="13" width="4" height="7" rx="1.6"/><path d="M10 11v4M12 9v8M14 11v4"/></svg>',
   qibla: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z"/></svg>',
@@ -636,10 +753,12 @@ function showPlayer() {
   $('#player').hidden = false;
   document.body.classList.add('has-player');
   const s = QURAN[P.s - 1];
+  $('#pl-badge').textContent = AR(P.s);
   $('#pl-title').textContent = surahName(s);
-  $('#pl-sub').textContent = 'الآية ' + AR(P.a);
-  $('#pl-bm').textContent = isBm(P.s, P.a) ? '★' : '☆';
-  $('#pl-play').textContent = P.playing ? '⏸' : '▶';
+  $('#pl-sub').textContent = `الآية ${AR(P.a)} من ${AR(s.v.length)}`;
+  $('#pl-bm').innerHTML = isBm(P.s, P.a) ? IC.bmOn : IC.bm;
+  $('#pl-play').innerHTML = P.playing ? IC.pause : IC.play;
+  $('#pl-play').setAttribute('aria-label', P.playing ? 'إيقاف مؤقت' : 'تشغيل');
   window.dispatchEvent(new Event('playerchange'));
 }
 function hidePlayer() {
@@ -659,7 +778,9 @@ function highlight(scroll) {
   if (scroll) {
     const r = el.getBoundingClientRect();
     if (reset || r.top < 150 || r.bottom > innerHeight - 200) {
-      el.scrollIntoView({ block: 'center', behavior: reset || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      // long jumps (and the first positioning) are instant: a smooth scroll gets cancelled when pages are added meanwhile
+      const far = Math.abs(r.top - innerHeight / 2) > innerHeight * 1.2;
+      el.scrollIntoView({ block: 'center', behavior: reset || far || READER.instant || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
     }
   }
 }
@@ -718,13 +839,20 @@ $('#pl-play').onclick = () => {
 $('#pl-next').onclick = () => step(1, P.playing);
 $('#pl-prev').onclick = () => step(-1, P.playing);
 $('#pl-close').onclick = hidePlayer;
+function jumpSurah(delta) {
+  const n = P.s + delta;
+  if (n < 1 || n > 114) return;
+  selectAyah(n, 1, { play: P.playing, scroll: true });
+}
+$('#pl-prevs').onclick = () => jumpSurah(-1);
+$('#pl-nexts').onclick = () => jumpSurah(1);
 $('#pl-bm').onclick = () => {
   const list = store.get('bookmarks', []);
   const k = bmKey(P.s, P.a);
   const i = list.indexOf(k);
   if (i >= 0) { list.splice(i, 1); toast('أُزيلت العلامة'); } else { list.push(k); toast('تم حفظ العلامة'); }
   store.set('bookmarks', list);
-  $('#pl-bm').textContent = i >= 0 ? '☆' : '★';
+  $('#pl-bm').innerHTML = i >= 0 ? IC.bm : IC.bmOn;
   const el = $(`.sheet .ay[data-s="${P.s}"][data-a="${P.a}"]`);
   if (el) el.classList.toggle('bm', i < 0);
 };
@@ -846,7 +974,11 @@ async function viewPage(root, p, focus) {
     <div class="reader-bar">
       <div class="reader-top">
         <a href="#/quran">‹ المصحف</a>
-        <div class="rt-title"><strong id="rt-sura"></strong><span id="rt-juz" class="muted"></span></div>
+        <div class="rt-mid">
+          <button id="rt-prev" class="rt-nav" type="button" aria-label="السورة السابقة"></button>
+          <div class="rt-title"><strong id="rt-sura"></strong><span id="rt-juz" class="muted"></span></div>
+          <button id="rt-next" class="rt-nav" type="button" aria-label="السورة التالية"></button>
+        </div>
         <div class="row"><button id="fs-" aria-label="تصغير الخط">أ-</button><button id="fs+" aria-label="تكبير الخط">أ+</button></div>
       </div>
       <input id="pg-range" type="range" min="1" max="604" step="1" dir="rtl" aria-label="الانتقال إلى صفحة">
@@ -855,6 +987,7 @@ async function viewPage(root, p, focus) {
     <div id="pages"></div>
     <div id="sent-bot"></div>`;
 
+  setIcons({ '#rt-prev': IC.prevSurah, '#rt-next': IC.nextSurah });
   const list = $('#pages'), sentTop = $('#sent-top'), sentBot = $('#sent-bot'), range = $('#pg-range'), bar = $('.reader-bar');
   let first = 0, last = 0, cur = 0, ticking = false, moved = false, persistT = 0;
   const MAXP = 24;
@@ -974,6 +1107,7 @@ async function viewPage(root, p, focus) {
   const jump = pn => { setWindow(pn); cur = 0; const el = sheetEl(pn); if (el) scrollToEl(el); setCurrent(pn); highlight(); };
 
   READER = {
+    instant: true,
     ensureVisible(sn, an) {
       const pn = pageOf(sn, an);
       if (pn >= first && pn <= last) {
@@ -990,6 +1124,9 @@ async function viewPage(root, p, focus) {
     const ay = e.target.closest('.ay');
     if (ay) selectAyah(+ay.dataset.s, +ay.dataset.a);
   });
+  const curSurah = () => { const [sn, an] = ayahAt(PAGES.p[cur - 1]); return { sn, an }; };
+  $('#rt-prev').onclick = () => { const { sn, an } = curSurah(); const t = an > 1 ? sn : sn - 1; if (t >= 1) location.hash = '#/surah/' + t; };
+  $('#rt-next').onclick = () => { const { sn } = curSurah(); if (sn < 114) location.hash = '#/surah/' + (sn + 1); };
   range.addEventListener('input', () => { $('#rt-juz').textContent = 'صفحة ' + AR(range.value); });
   range.addEventListener('change', () => jump(+range.value));
   const resize = delta => {
@@ -1020,6 +1157,7 @@ async function viewPage(root, p, focus) {
     else if (start > 1 && sheetEl(start)) scrollToEl(sheetEl(start));
   });
   requestAnimationFrame(onScroll);
+  setTimeout(() => { if (READER) READER.instant = false; }, 1500);
 
   return () => {
     READER = null;
@@ -1332,19 +1470,23 @@ function ensureSP() {
   el = document.createElement('div');
   el.id = 'splayer'; el.hidden = true;
   el.innerHTML = `
-    <div class="pl-info"><strong id="sp-title"></strong><span id="sp-sub"></span></div>
+    <div class="pl-top">
+      <div class="pl-badge" aria-hidden="true"><span id="sp-badge"></span></div>
+      <div class="pl-info"><strong id="sp-title"></strong><span id="sp-sub"></span></div>
+      <button id="sp-rate" class="pl-ghost pl-rate" type="button" aria-label="سرعة التشغيل">1×</button>
+      <button id="sp-close" class="pl-ghost" type="button" aria-label="إغلاق"></button>
+    </div>
     <div class="sp-seek"><span id="sp-cur" class="num">0:00</span>
       <input id="sp-range" type="range" min="0" max="1000" value="0" dir="rtl" aria-label="موضع التشغيل">
       <span id="sp-dur" class="num">0:00</span></div>
-    <div class="pl-btns">
-      <button id="sp-prev" aria-label="السورة السابقة">⏮</button>
-      <button id="sp-back" aria-label="رجوع عشر ثوانٍ">↺</button>
-      <button id="sp-play" class="main" aria-label="تشغيل">▶</button>
-      <button id="sp-fwd" aria-label="تقديم عشر ثوانٍ">↻</button>
-      <button id="sp-next" aria-label="السورة التالية">⏭</button>
-      <button id="sp-rate" aria-label="سرعة التشغيل">1×</button>
-      <button id="sp-close" aria-label="إغلاق">✕</button>
+    <div class="pl-ctl">
+      <button id="sp-prev" type="button" aria-label="السورة السابقة"></button>
+      <button id="sp-back" type="button" aria-label="رجوع عشر ثوانٍ"></button>
+      <button id="sp-play" class="main" type="button" aria-label="تشغيل"></button>
+      <button id="sp-fwd" type="button" aria-label="تقديم عشر ثوانٍ"></button>
+      <button id="sp-next" type="button" aria-label="السورة التالية"></button>
     </div>`;
+  setIcons({ '#sp-close': IC.close, '#sp-prev': IC.prevSurah, '#sp-back': IC.back10, '#sp-play': IC.play, '#sp-fwd': IC.fwd10, '#sp-next': IC.nextSurah }, el);
   document.body.appendChild(el);
   $('#sp-play', el).onclick = () => { if (sAudio.paused) sAudio.play().catch(() => {}); else sAudio.pause(); };
   $('#sp-prev', el).onclick = () => spStep(-1);
@@ -1366,9 +1508,11 @@ function ensureSP() {
 function paintSP() {
   if (!SP.rec) return;
   const sr = QURAN && QURAN[SP.n - 1];
+  $('#sp-badge').textContent = AR(SP.n);
   $('#sp-title').textContent = sr ? surahName(sr) : '';
   $('#sp-sub').textContent = SP.rec.name;
-  $('#sp-play').textContent = SP.playing ? '⏸' : '▶';
+  $('#sp-play').innerHTML = SP.playing ? IC.pause : IC.play;
+  $('#sp-play').setAttribute('aria-label', SP.playing ? 'إيقاف مؤقت' : 'تشغيل');
   $('#sp-rate').textContent = SP.rate + '×';
 }
 
@@ -1604,53 +1748,176 @@ function viewQibla(root) {
    View: Tasbih
    ===================================================================== */
 function viewTasbih(root) {
-  const st = Object.assign({ idx: 0, counts: {}, target: 0 }, store.get('tasbih', {}));
-  const save = () => store.set('tasbih', st);
-  const targetOf = i => st.target || DHIKR[i].target;
+  const st = Object.assign({ idx: 0, c: {}, r: {}, t: {}, custom: [], bead: 'pearl' }, store.get('tasbih2', {}));
+  const save = () => store.set('tasbih2', st);
+  const list = () => DHIKR.map((d, i) => ({ id: 'd' + i, t: d.t, target: d.target })).concat(st.custom.map(x => ({ id: x.id, t: x.t, target: x.target, custom: true })));
+  const cur = () => { const l = list(); st.idx = Math.min(Math.max(st.idx, 0), l.length - 1); return l[st.idx]; };
+  const target = d => st.t[d.id] || d.target;
 
-  root.innerHTML = `<div class="stack">
-    <a class="back" href="#/">‹ الرئيسية</a>
-    <h1>التسبيح</h1>
-    <div class="chips" id="dhikr-chips" role="group" aria-label="اختيار الذكر"></div>
-    <div class="dhikr-text" id="dhikr-text"></div>
-    <button class="tasbih-btn" id="tap" type="button" aria-label="عدّ تسبيحة"><span><span id="cnt" class="num"></span><small id="of"></small></span></button>
-    <div class="bar" aria-hidden="true"><i id="prog"></i></div>
-    <div class="row between">
-      <label class="field" style="flex:1">العدد المستهدف
-        <select id="target"><option value="0">حسب الذكر</option><option value="33">٣٣</option><option value="99">٩٩</option><option value="100">١٠٠</option><option value="1000">١٠٠٠</option></select>
-      </label>
-      <button class="btn" id="reset" type="button" style="align-self:flex-end">تصفير</button>
+  root.classList.add('tsb-page');
+  root.innerHTML = `<div class="tsb">
+    <header class="tsb-head">
+      <a class="tsb-back" href="#/" aria-label="الرئيسية" id="tsb-back"></a>
+      <div class="tsb-title"><strong>التسبيح</strong><span id="tsb-pos" class="num"></span></div>
+      <div class="tsb-tools">
+        <button id="tsb-reset" type="button" aria-label="تصفير"></button>
+        <button id="tsb-vib" type="button" aria-label="الاهتزاز"></button>
+      </div>
+    </header>
+    <section class="tsb-card" id="tsb-card">
+      <svg class="orn tl" viewBox="0 0 60 60"><path d="M4 56V22a18 18 0 0 1 18-18h34M4 40a10 10 0 0 1 10-10h4M30 4v6a10 10 0 0 1-10 10"/></svg>
+      <svg class="orn tr" viewBox="0 0 60 60"><path d="M4 56V22a18 18 0 0 1 18-18h34M4 40a10 10 0 0 1 10-10h4M30 4v6a10 10 0 0 1-10 10"/></svg>
+      <svg class="orn bl" viewBox="0 0 60 60"><path d="M4 56V22a18 18 0 0 1 18-18h34M4 40a10 10 0 0 1 10-10h4M30 4v6a10 10 0 0 1-10 10"/></svg>
+      <svg class="orn br" viewBox="0 0 60 60"><path d="M4 56V22a18 18 0 0 1 18-18h34M4 40a10 10 0 0 1 10-10h4M30 4v6a10 10 0 0 1-10 10"/></svg>
+      <button class="tsb-arr" id="tsb-next" type="button" aria-label="الذكر التالي"></button>
+      <p class="tsb-text" id="tsb-text"></p>
+      <button class="tsb-arr" id="tsb-prev" type="button" aria-label="الذكر السابق"></button>
+    </section>
+    <div class="tsb-count">
+      <div class="tsb-num num" dir="ltr"><b id="tsb-c">0</b><span id="tsb-t">/33</span></div>
+      <div class="tsb-rounds">الجولات: <span id="tsb-r" class="num">0</span></div>
+      <i class="tsb-plus" id="tsb-plus" aria-hidden="true">+1</i>
+    </div>
+    <div class="beads" id="beads" data-bead="${st.bead}" tabindex="0" role="button" aria-label="عدّ تسبيحة، اضغط أو اسحب الحبات">
+      <svg class="beads-str" id="beads-str" preserveAspectRatio="none"><path id="beads-path" fill="none"/></svg>
+      <div class="bead-layer" id="bead-layer"></div>
+      <button class="tsb-fab left" id="tsb-pal" type="button" aria-label="لون الحبات"></button>
+      <button class="tsb-fab right" id="tsb-edit" type="button" aria-label="تعديل العدد أو إضافة ذكر"></button>
     </div>
   </div>`;
+  setIcons({ '#tsb-back': IC.back, '#tsb-reset': IC.reset, '#tsb-vib': IC.vibrate, '#tsb-next': IC.triL, '#tsb-prev': IC.triR, '#tsb-pal': IC.palette, '#tsb-edit': IC.edit });
 
-  const chips = $('#dhikr-chips');
-  chips.innerHTML = DHIKR.map((d, i) => `<button class="chip" data-i="${i}" aria-pressed="${i === st.idx}">${d.t}</button>`).join('');
-  $('#target').value = String(st.target);
+  const zone = $('#beads'), layer = $('#bead-layer'), pathEl = $('#beads-path'), strSvg = $('#beads-str');
+  let W = 0, H = 0, D = 52, SP_ = 52, G = 110, locked = false;
+  const nodes = new Map();
 
-  function paint() {
-    const c = st.counts[st.idx] || 0, t = targetOf(st.idx);
-    $('#dhikr-text').textContent = DHIKR[st.idx].t;
-    $('#cnt').textContent = String(c);
-    $('#of').textContent = 'من ' + AR(t);
-    $('#prog').style.width = Math.min(100, c / t * 100) + '%';
-    $$('.chip', chips).forEach(b => b.setAttribute('aria-pressed', +b.dataset.i === st.idx));
+  function geometry() {
+    const r = zone.getBoundingClientRect();
+    W = r.width; H = r.height;
+    D = Math.max(44, Math.min(64, W * 0.135)); SP_ = D * 0.98; G = D * 2.1;
+    strSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    const yAt = x => { const u = (W * 0.52 - x) / W; return H * 0.36 + W * (0.2 * u + 0.2 * u * u); };
+    zone._yAt = yAt;
+    let p = '';
+    for (let x = -D; x <= W + D; x += 20) p += (p ? ' L' : 'M') + x.toFixed(1) + ' ' + yAt(x).toFixed(1);
+    pathEl.setAttribute('d', p);
   }
-  chips.onclick = e => {
-    const b = e.target.closest('.chip');
-    if (!b) return;
-    st.idx = +b.dataset.i; save(); paint();
+  const xOf = (i, c) => {
+    const cx = W * 0.52, gl = cx - G / 2, gr = cx + G / 2;
+    return i < c ? gl - D / 2 - (c - 1 - i) * SP_ : gr + D / 2 + (i - c) * SP_;
   };
-  $('#target').onchange = e => { st.target = +e.target.value; save(); paint(); };
-  $('#reset').onclick = () => { st.counts[st.idx] = 0; save(); paint(); };
-  $('#tap').onclick = () => {
-    const t = targetOf(st.idx);
-    const c = (st.counts[st.idx] || 0) + 1;
-    st.counts[st.idx] = c;
-    save(); paint();
-    if (navigator.vibrate) navigator.vibrate(c === t ? [60, 40, 60] : 12);
-    if (c === t) toast('بلغت العدد المستهدف. تقبّل الله');
+  function place(el, i, c) {
+    const x = xOf(i, c), y = zone._yAt(x);
+    el.style.transform = `translate(${(x - D / 2).toFixed(1)}px, ${(y - D / 2).toFixed(1)}px)`;
+  }
+  function render(animate) {
+    const d = cur(), c = st.c[d.id] || 0;
+    const from = c - Math.ceil(W / SP_) - 1, to = c + Math.ceil(W / SP_) + 1;
+    for (const [i, el] of nodes) if (i < from || i > to) { el.remove(); nodes.delete(i); }
+    for (let i = Math.max(0, from); i <= Math.min(target(d) + 3, to); i++) {
+      let el = nodes.get(i);
+      if (!el) {
+        el = document.createElement('i');
+        el.className = 'bead'; el.style.width = el.style.height = D + 'px';
+        el.style.transition = 'none';
+        place(el, i, animate ? c - 1 : c);       // new beads start from where they would have been
+        layer.appendChild(el); nodes.set(i, el);
+        void el.offsetWidth;
+      }
+      el.style.transition = '';
+      place(el, i, c);
+    }
+    for (const [i, el] of nodes) { if (i > target(d) + 3) { el.remove(); nodes.delete(i); } }
+  }
+  function paint(animate) {
+    const l = list(), d = cur(), c = st.c[d.id] || 0, t = target(d);
+    $('#tsb-text').textContent = d.t;
+    $('#tsb-text').style.fontSize = d.t.length > 60 ? '19px' : d.t.length > 34 ? '23px' : '28px';
+    $('#tsb-pos').textContent = `${st.idx + 1}/${l.length}`;
+    $('#tsb-c').textContent = c; $('#tsb-t').textContent = '/' + t;
+    $('#tsb-r').textContent = AR(st.r[d.id] || 0);
+    $('#tsb-vib').setAttribute('aria-pressed', S.vibrate);
+    zone.dataset.bead = st.bead;
+    render(animate);
+  }
+  const buzz = p => { if (S.vibrate && navigator.vibrate) navigator.vibrate(p); };
+
+  function count() {
+    if (locked) return;
+    const d = cur(), t = target(d);
+    const c = (st.c[d.id] || 0) + 1;
+    st.c[d.id] = c; save(); paint(false);
+    const plus = $('#tsb-plus'); plus.classList.remove('go'); void plus.offsetWidth; plus.classList.add('go');
+    if (c >= t) {
+      st.r[d.id] = (st.r[d.id] || 0) + 1; save();
+      buzz([70, 50, 70]); locked = true;
+      setTimeout(() => { st.c[d.id] = 0; save(); paint(false); locked = false; $('#tsb-r').textContent = AR(st.r[d.id]); }, 520);
+      toast('أتممت جولة. تقبّل الله');
+    } else buzz(14);
+  }
+
+  // tap = one count, dragging = one count per 44px
+  let px = null, moved = false;
+  zone.addEventListener('pointerdown', e => {
+    if (e.target.closest('.tsb-fab')) return;
+    px = e.clientX; moved = false; zone.setPointerCapture(e.pointerId);
+  });
+  zone.addEventListener('pointermove', e => {
+    if (px === null) return;
+    if (Math.abs(e.clientX - px) > 44) { moved = true; px = e.clientX; count(); }
+  });
+  const end = () => { if (px !== null && !moved) count(); px = null; };
+  zone.addEventListener('pointerup', end);
+  zone.addEventListener('pointercancel', () => { px = null; });
+  zone.addEventListener('keydown', e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); count(); } });
+
+  const go = delta => { const n = list().length; st.idx = (st.idx + delta + n) % n; save(); paint(false); };
+  $('#tsb-next').onclick = () => go(1);
+  $('#tsb-prev').onclick = () => go(-1);
+  $('#tsb-reset').onclick = () => { const d = cur(); st.c[d.id] = 0; st.r[d.id] = 0; save(); paint(false); toast('تم التصفير'); };
+  $('#tsb-vib').onclick = () => { S.vibrate = !S.vibrate; saveS(); paint(false); toast(S.vibrate ? 'الاهتزاز مفعّل' : 'الاهتزاز متوقف'); if (S.vibrate) buzz(20); };
+
+  $('#tsb-pal').onclick = () => openDialog('لون الحبات', `<div class="bead-pick">${Object.entries(BEADS).map(([k, b]) => `
+      <button type="button" class="bp${st.bead === k ? ' sel' : ''}" data-k="${k}" style="--b1:${b.b[0]};--b2:${b.b[1]};--b3:${b.b[2]}"><i class="bead pv"></i><span>${b.n}</span></button>`).join('')}</div>`, dlg => {
+    dlg.addEventListener('click', e => {
+      const b = e.target.closest('.bp'); if (!b) return;
+      st.bead = b.dataset.k; save(); paint(false); closeDialog();
+    });
+  });
+  $('#tsb-edit').onclick = () => {
+    const d = cur();
+    openDialog('تعديل التسبيح', `
+      <label class="field">العدد المستهدف لهذا الذكر
+        <input id="ed-t" type="number" inputmode="numeric" min="1" max="100000" value="${target(d)}"></label>
+      <div class="chips" id="ed-chips">${[33, 99, 100, 500, 1000].map(n => `<button class="chip" type="button" data-n="${n}">${AR(n)}</button>`).join('')}</div>
+      <button class="btn primary" id="ed-save" type="button">حفظ العدد</button>
+      <hr class="dlg-sep">
+      <label class="field">إضافة ذكر خاص بك
+        <input id="ed-text" type="text" placeholder="اكتب الذكر"></label>
+      <label class="field">عدده
+        <input id="ed-new-t" type="number" inputmode="numeric" min="1" max="100000" value="33"></label>
+      <button class="btn" id="ed-add" type="button">إضافة الذكر</button>
+      ${d.custom ? '<button class="btn" id="ed-del" type="button" style="color:#E5604D">حذف هذا الذكر</button>' : ''}`, dlg => {
+      $('#ed-chips', dlg).addEventListener('click', e => { const b = e.target.closest('.chip'); if (b) $('#ed-t', dlg).value = b.dataset.n; });
+      $('#ed-save', dlg).onclick = () => {
+        const n = Math.max(1, Math.min(100000, Math.round(+$('#ed-t', dlg).value || 0)));
+        if (!n) return; st.t[d.id] = n; if ((st.c[d.id] || 0) >= n) st.c[d.id] = 0; save(); paint(false); closeDialog(); toast('تم حفظ العدد');
+      };
+      $('#ed-add', dlg).onclick = () => {
+        const t = $('#ed-text', dlg).value.trim(), n = Math.max(1, Math.round(+$('#ed-new-t', dlg).value || 33));
+        if (!t) { toast('اكتب نص الذكر أولًا'); return; }
+        const id = 'c' + Date.now();
+        st.custom.push({ id, t, target: n }); st.idx = DHIKR.length + st.custom.length - 1; save(); paint(false); closeDialog(); toast('تمت إضافة الذكر');
+      };
+      const del = $('#ed-del', dlg);
+      if (del) del.onclick = () => { st.custom = st.custom.filter(x => x.id !== d.id); st.idx = 0; save(); paint(false); closeDialog(); toast('تم الحذف'); };
+    });
   };
-  paint();
+
+  geometry(); paint(false);
+  const ro = new ResizeObserver(() => { geometry(); nodes.forEach(el => { el.style.transition = 'none'; el.style.width = el.style.height = D + 'px'; }); nodes.forEach((el, i) => place(el, i, st.c[cur().id] || 0)); requestAnimationFrame(() => nodes.forEach(el => { el.style.transition = ''; })); });
+  ro.observe(zone);
+  return () => { ro.disconnect(); root.classList.remove('tsb-page'); };
 }
 
 /* =====================================================================
@@ -1659,56 +1926,97 @@ function viewTasbih(root) {
 function viewSettings(root) {
   const opts = (obj, cur) => Object.entries(obj).map(([k, v]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${v}</option>`).join('');
   const cityOpts = CITIES.map((c, i) => `<option value="${i}">${c.n}</option>`).join('');
+  const hd = (ic, t) => `<header class="set-hd"><span class="set-ic">${ic}</span><h2>${t}</h2></header>`;
+  const I = {
+    pin: svg('<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>'),
+    bell: svg('<path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>'),
+    book: svg('<path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v13c-3-1-6-1-8 1-2-2-5-2-8-1z"/><path d="M12 6v13"/>'),
+    info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8v.4"/>'),
+    chev: svg('<path d="M15 5l-7 7 7 7"/>')
+  };
+  const swatch = p => {
+    const hs = Math.max(18, Math.min(p.s, 70));
+    return `<button class="swatch" type="button" data-id="${p.id}" aria-pressed="false"><i style="--c1:hsl(${p.h} ${hs}% 17%);--c2:${p.a}"></i><span>${p.n}</span></button>`;
+  };
 
-  root.innerHTML = `<div class="stack">
+  root.innerHTML = `<div class="stack set-page">
     <h1>الإعدادات</h1>
 
-    <section class="card set-group">
-      <h2>الموقع ومواقيت الصلاة</h2>
-      <div class="row between"><span>الموقع الحالي</span><strong id="cur-loc">${loc.n}${loc.fallback ? ' (افتراضي)' : ''}</strong></div>
+    <section class="set-card">
+      ${hd(IC.palette, 'المظهر والألوان')}
+      <div class="seg" id="mode" role="group" aria-label="نمط العرض">
+        <button type="button" data-m="auto">تلقائي</button><button type="button" data-m="dark">داكن</button><button type="button" data-m="light">فاتح</button>
+      </div>
+      <div class="set-sub">ثيم الألوان</div>
+      <div class="pal-grid" id="pal-grid">${PALETTES.map(swatch).join('')}
+        <button class="swatch" type="button" data-id="custom" aria-pressed="false"><i class="rainbow"></i><span>مخصّص</span></button>
+      </div>
+      <div class="pal-custom" id="pal-custom" hidden>
+        <label>لون الخلفية<input type="color" id="c-bg" value="${S.customBg}"></label>
+        <label>لون التمييز<input type="color" id="c-ac" value="${S.customAccent}"></label>
+      </div>
+      <label class="field">صورة الصفحة الرئيسية
+        <select id="hero"><option value="photo">صورة حقيقية للحرم (تُحمَّل من الإنترنت)</option><option value="scene">رسم يتغير مع وقت الصلاة</option></select></label>
+    </section>
+
+    <section class="set-card">
+      ${hd(I.pin, 'الموقع ومواقيت الصلاة')}
+      <div class="set-row"><span class="muted">الموقع الحالي</span><strong id="cur-loc">${loc.n}${loc.fallback ? ' (افتراضي)' : ''}</strong></div>
       <button class="btn primary" id="geo" type="button">استخدم موقعي</button>
-      <a class="btn" href="#/qibla" style="text-align:center;text-decoration:none">اتجاه القبلة</a>
       <label class="field">أو اختر مدينة
         <select id="city"><option value="">— اختر —</option>${cityOpts}</select></label>
       <label class="field">طريقة الحساب
         <select id="method">${opts(METHODS, S.method)}</select></label>
       <label class="field">المذهب (وقت العصر)
         <select id="madhab"><option value="shafi" ${S.madhab === 'shafi' ? 'selected' : ''}>الجمهور (شافعي، مالكي، حنبلي)</option><option value="hanafi" ${S.madhab === 'hanafi' ? 'selected' : ''}>حنفي</option></select></label>
+      <a class="pick-row" href="#/qibla"><span><strong>اتجاه القبلة</strong><span class="muted">بوصلة تعتمد حساس جهازك</span></span><span class="chev">${I.chev}</span></a>
     </section>
 
-    <section class="card set-group">
-      <h2>الأذان</h2>
-      <div class="switch-row"><label for="sound">تشغيل صوت الأذان</label><input class="switch" type="checkbox" id="sound" ${S.adhanSound ? 'checked' : ''}></div>
-      <a class="pick-row" href="#/adhans"><span><strong>صوت الأذان</strong><span class="muted" id="adhan-cur">${adhanById(S.adhanId).name}${adhanById(S.adhanId).note ? '، ' + adhanById(S.adhanId).note : ''}</span></span><span aria-hidden="true">‹</span></a>
-      <div class="row"><button class="btn" id="notif" type="button">تفعيل الإشعارات</button>
-        <button class="btn" id="test" type="button">تجربة الأذان</button></div>
-      <p class="muted" style="margin:0;font-size:14px">يعمل الأذان والإشعار في وقت الصلاة عندما يكون التطبيق مفتوحًا أو يعمل في الخلفية. المتصفحات لا تسمح بتنبيهات مضمونة والتطبيق مغلق تمامًا.</p>
+    <section class="set-card">
+      ${hd(I.bell, 'الأذان والإشعارات')}
+      <a class="pick-row" href="#/adhans"><span><strong>صوت الأذان</strong><span class="muted" id="adhan-cur">${adhanById(S.adhanId).name}${adhanById(S.adhanId).note ? '، ' + adhanById(S.adhanId).note : ''}</span></span><span class="chev">${I.chev}</span></a>
+      <div class="switch-row"><label for="sound">تشغيل صوت الأذان وقت الصلاة</label><input class="switch" type="checkbox" id="sound" ${S.adhanSound ? 'checked' : ''}></div>
+      <div class="row"><button class="btn" id="notif" type="button" style="flex:1">تفعيل الإشعارات</button>
+        <button class="btn" id="test" type="button" style="flex:1">تجربة الأذان</button></div>
+      <p class="muted set-note">يعمل الأذان والإشعار في وقت الصلاة عندما يكون التطبيق مفتوحًا أو يعمل في الخلفية. المتصفحات لا تسمح بتنبيهات مضمونة والتطبيق مغلق تمامًا.</p>
     </section>
 
-    <section class="card set-group">
-      <h2>القرآن</h2>
+    <section class="set-card">
+      ${hd(I.book, 'القرآن والقراءة')}
       <label class="field">القارئ
         <select id="reciter">${opts(RECITERS, S.reciter)}</select></label>
-      <label class="field">حجم الخط: <span id="fs-val">${AR(S.fontSize)}</span>
+      <label class="field">حجم خط المصحف: <b id="fs-val">${AR(S.fontSize)}</b>
         <input type="range" id="fs" min="20" max="54" step="2" value="${S.fontSize}"></label>
       <div class="switch-row"><label for="bism">قراءة البسملة قبل أول آية في السورة</label><input class="switch" type="checkbox" id="bism" ${S.bism ? 'checked' : ''}></div>
       <div class="switch-row"><label for="cont">متابعة التشغيل إلى السورة التالية</label><input class="switch" type="checkbox" id="cont" ${S.continueSurah ? 'checked' : ''}></div>
+      <div class="switch-row"><label for="vib">اهتزاز عند التسبيح</label><input class="switch" type="checkbox" id="vib" ${S.vibrate ? 'checked' : ''}></div>
     </section>
 
-    <section class="card set-group">
-      <h2>المظهر</h2>
-      <label class="field">صورة الصفحة الرئيسية
-        <select id="hero"><option value="photo">صورة حقيقية للحرم (تُحمَّل من الإنترنت)</option><option value="scene">رسم يتغير مع وقت الصلاة</option></select></label>
-      <label class="field">السمة
-        <select id="theme"><option value="auto">تلقائي حسب الجهاز</option><option value="dark">داكن</option><option value="light">فاتح</option></select></label>
+    <section class="set-card">
+      ${hd(I.info, 'عن التطبيق')}
+      <p class="muted set-note" style="margin:0">نص المصحف من مشروع Tanzil عبر حزمة quran-json، وحساب المواقيت بمكتبة Adhan، والتلاوات من everyayah.com وmp3quran.net، وتسجيلات الأذان من AlAdhan.com (Islamic Network)، والأذكار والأدعية من «حصن المسلم» (مجموعة rn0x/Adhkar-json). صورة الحرم: Tab59 وAl Jazeera English عبر Wikimedia Commons (CC BY-SA 2.0).</p>
     </section>
-
-    <p class="muted" style="font-size:13px">نص المصحف من مشروع Tanzil عبر حزمة quran-json، وحساب المواقيت بمكتبة Adhan، والتلاوات من everyayah.com وmp3quran.net، وتسجيلات الأذان من AlAdhan.com (Islamic Network)، والأذكار والأدعية من «حصن المسلم» (مجموعة rn0x/Adhkar-json). صورة الحرم: Tab59 وAl Jazeera English عبر Wikimedia Commons (CC BY-SA 2.0).</p>
   </div>`;
 
-  $('#theme').value = S.theme;
   $('#hero').value = S.heroMode;
   const bind = (id, fn) => $('#' + id).addEventListener('change', e => { fn(e.target); saveS(); });
+
+  // mode + palettes
+  const paintTheme = () => {
+    $$('#mode button').forEach(b => b.setAttribute('aria-pressed', b.dataset.m === S.theme));
+    $$('#pal-grid .swatch').forEach(b => b.setAttribute('aria-pressed', b.dataset.id === S.palette));
+    $('#pal-custom').hidden = S.palette !== 'custom';
+    const cu = $('#pal-grid .swatch[data-id="custom"] i');
+    if (S.palette === 'custom') cu.style.background = `linear-gradient(135deg, ${S.customBg} 50%, ${S.customAccent} 50%)`; else cu.style.background = '';
+  };
+  $('#mode').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S.theme = b.dataset.m; saveS(); applyTheme(); paintTheme(); });
+  $('#pal-grid').addEventListener('click', e => {
+    const b = e.target.closest('.swatch'); if (!b) return;
+    S.palette = b.dataset.id; saveS(); applyPalette(); paintTheme();
+  });
+  $('#c-bg').addEventListener('input', e => { S.customBg = e.target.value; S.palette = 'custom'; saveS(); applyPalette(); paintTheme(); });
+  $('#c-ac').addEventListener('input', e => { S.customAccent = e.target.value; S.palette = 'custom'; saveS(); applyPalette(); paintTheme(); });
+  paintTheme();
 
   $('#geo').onclick = () => useMyLocation(() => { $('#cur-loc').textContent = loc.n; });
   bind('city', el => {
@@ -1724,7 +2032,7 @@ function viewSettings(root) {
   bind('reciter', el => { S.reciter = el.value; });
   bind('bism', el => { S.bism = el.checked; });
   bind('cont', el => { S.continueSurah = el.checked; });
-  bind('theme', el => { S.theme = el.value; applyTheme(); });
+  bind('vib', el => { S.vibrate = el.checked; });
   bind('hero', el => { S.heroMode = el.value; toast('يُطبَّق في الصفحة الرئيسية'); });
   $('#fs').addEventListener('input', e => { S.fontSize = +e.target.value; $('#fs-val').textContent = AR(S.fontSize); applyFont(); saveS(); });
   $('#notif').onclick = async () => { toast((await askNotifications()) ? 'الإشعارات مفعّلة' : 'لم يتم تفعيل الإشعارات'); };
@@ -2015,6 +2323,7 @@ function viewAdhans(root) {
    ===================================================================== */
 applyTheme();
 applyFont();
+setIcons({ '#pl-bm': IC.bm, '#pl-copy': IC.copy, '#pl-close': IC.close, '#pl-prevs': IC.prevSurah, '#pl-prev': IC.prevAyah, '#pl-play': IC.play, '#pl-next': IC.nextAyah, '#pl-nexts': IC.nextSurah });
 paintAppbar();
 $('#ab-loc').onclick = openLocationSheet;
 $('#ab-bell').onclick = openNotifSheet;

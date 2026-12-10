@@ -26,14 +26,19 @@
 <main id="view" tabindex="-1"></main>
 
 <div id="player" hidden>
-  <div class="pl-info"><strong id="pl-title"></strong><span id="pl-sub"></span></div>
-  <div class="pl-btns">
-    <button id="pl-prev" aria-label="الآية السابقة">⏮</button>
-    <button id="pl-play" class="main" aria-label="تشغيل">▶</button>
-    <button id="pl-next" aria-label="الآية التالية">⏭</button>
-    <button id="pl-bm" aria-label="حفظ الآية">☆</button>
-    <button id="pl-copy" aria-label="نسخ الآية">⧉</button>
-    <button id="pl-close" aria-label="إغلاق">✕</button>
+  <div class="pl-top">
+    <div class="pl-badge" aria-hidden="true"><span id="pl-badge"></span></div>
+    <div class="pl-info"><strong id="pl-title"></strong><span id="pl-sub"></span></div>
+    <button id="pl-bm" class="pl-ghost" type="button" aria-label="حفظ الآية"></button>
+    <button id="pl-copy" class="pl-ghost" type="button" aria-label="نسخ الآية"></button>
+    <button id="pl-close" class="pl-ghost" type="button" aria-label="إغلاق"></button>
+  </div>
+  <div class="pl-ctl">
+    <button id="pl-prevs" type="button" aria-label="السورة السابقة"></button>
+    <button id="pl-prev" type="button" aria-label="الآية السابقة"></button>
+    <button id="pl-play" class="main" type="button" aria-label="تشغيل"></button>
+    <button id="pl-next" type="button" aria-label="الآية التالية"></button>
+    <button id="pl-nexts" type="button" aria-label="السورة التالية"></button>
   </div>
 </div>
 
