@@ -490,8 +490,8 @@ const svg = (inner, fill) => `<svg viewBox="0 0 24 24"${fill ? ' class="fill"' :
 const IC = {
   play: svg('<path d="M8 5.2v13.6L19.5 12z"/>', 1),
   pause: svg('<path d="M7 5h3.6v14H7zM13.4 5H17v14h-3.4z"/>', 1),
-  prevAyah: svg('<path d="M18 6.5v11L9 12z"/><path d="M6.5 6v12"/>'),
-  nextAyah: svg('<path d="M6 6.5v11L15 12z"/><path d="M17.5 6v12"/>'),
+  prevAyah: svg('<path d="M6 6.5v11L15 12z"/><path d="M17.5 6v12"/>'),
+  nextAyah: svg('<path d="M18 6.5v11L9 12z"/><path d="M6.5 6v12"/>'),
   prevSurah: svg('<path d="M13 6l6 6-6 6M5 6l6 6-6 6"/>'),
   nextSurah: svg('<path d="M11 6l-6 6 6 6M19 6l-6 6 6 6"/>'),
   bm: svg('<path d="M7 4h10v16l-5-3.6L7 20z"/>'),
