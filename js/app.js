@@ -92,7 +92,16 @@ const RECITERS = {
   'MaherAlMuaiqly128kbps': 'ماهر المعيقلي',
   'Abdurrahmaan_As-Sudais_192kbps': 'عبد الرحمن السديس',
   'Abu_Bakr_Ash-Shaatree_128kbps': 'أبو بكر الشاطري',
-  'Hudhaify_128kbps': 'علي الحذيفي'
+  'Hudhaify_128kbps': 'علي الحذيفي',
+  'Ghamadi_40kbps': 'سعد الغامدي',
+  'Hani_Rifai_192kbps': 'هاني الرفاعي',
+  'Abdullah_Basfar_192kbps': 'عبد الله بصفر',
+  'Muhammad_Ayyoub_128kbps': 'محمد أيوب',
+  'Muhammad_Jibreel_128kbps': 'محمد جبريل',
+  'Nasser_Alqatami_128kbps': 'ناصر القطامي',
+  'Ahmed_ibn_Ali_al-Ajamy_128kbps_ketaballah.net': 'أحمد العجمي',
+  'Salah_Al_Budair_128kbps': 'صلاح البدير',
+  'Salaah_AbdulRahman_Bukhatir_128kbps': 'صلاح بو خاطر'
 };
 const RECITER_INFO = {
   'Alafasy_128kbps': 'الكويت، تلاوة مرتّلة هادئة',
@@ -103,7 +112,16 @@ const RECITER_INFO = {
   'MaherAlMuaiqly128kbps': 'إمام الحرم المكي، مرتّل',
   'Abdurrahmaan_As-Sudais_192kbps': 'إمام الحرم المكي',
   'Abu_Bakr_Ash-Shaatree_128kbps': 'السعودية، مرتّل',
-  'Hudhaify_128kbps': 'إمام المسجد النبوي، مرتّل'
+  'Hudhaify_128kbps': 'إمام المسجد النبوي، مرتّل',
+  'Ghamadi_40kbps': 'السعودية، مرتّل',
+  'Hani_Rifai_192kbps': 'السعودية، مرتّل',
+  'Abdullah_Basfar_192kbps': 'السعودية، مرتّل',
+  'Muhammad_Ayyoub_128kbps': 'إمام المسجد النبوي سابقًا، مرتّل',
+  'Muhammad_Jibreel_128kbps': 'مصر، مرتّل',
+  'Nasser_Alqatami_128kbps': 'السعودية، مرتّل',
+  'Ahmed_ibn_Ali_al-Ajamy_128kbps_ketaballah.net': 'السعودية، مرتّل',
+  'Salah_Al_Budair_128kbps': 'إمام المسجد النبوي، مرتّل',
+  'Salaah_AbdulRahman_Bukhatir_128kbps': 'الإمارات، مرتّل'
 };
 
 const PRAYERS = [
@@ -151,6 +169,7 @@ const DEFAULTS = {
   themeV: 2,
   heroMode: 'photo',
   adhanId: 'a9',
+  fajrAdhan: 'same',
   vibrate: true,
   palette: 'emblem',
   customBg: '#0B2A4A',
@@ -296,16 +315,24 @@ function nextPrayer(now = nowD()) {
    ===================================================================== */
 /* Adhan recordings: streamed from the official "Download Adhans" page of AlAdhan.com (Islamic Network) */
 const ADHAN_CDN = 'https://cdn.aladhan.com/audio/adhans/';
+const AD = f => ADHAN_CDN + f;
 const ADHANS = [
-  { id: 'a9', name: 'مشاري راشد العفاسي', note: 'التسجيل الأول', url: ADHAN_CDN + 'a9.mp3' },
-  { id: 'a7', name: 'مشاري راشد العفاسي', note: 'تسجيل آخر', url: ADHAN_CDN + 'a7.mp3' },
-  { id: 'a4', name: 'مشاري راشد العفاسي', note: 'تسجيل دبي وان', url: ADHAN_CDN + 'a4.mp3' },
-  { id: 'a11', name: 'منصور الزهراني', note: '', url: ADHAN_CDN + 'a11-mansour-al-zahrani.mp3' },
-  { id: 'a1', name: 'أحمد النفيس', note: '', url: ADHAN_CDN + 'a1.mp3' },
-  { id: 'a2', name: 'الحافظ مصطفى أوزجان', note: 'تركيا', url: ADHAN_CDN + 'a2.mp3' },
-  { id: 'local', name: 'ملف أذان خاص بي', note: 'ضع ملفك في assets/audio/adhan.mp3', url: 'assets/audio/adhan.mp3' },
+  { id: 'a9', name: 'مشاري راشد العفاسي', note: 'التسجيل الأول', urls: [AD('a9.mp3')] },
+  { id: 'a7', name: 'مشاري راشد العفاسي', note: 'تسجيل آخر', urls: [AD('a7.mp3')] },
+  { id: 'a4', name: 'مشاري راشد العفاسي', note: 'تسجيل دبي وان', urls: [AD('a4.mp3')] },
+  { id: 'mishary', name: 'مشاري راشد العفاسي', note: 'تسجيل رابع', urls: [AD('mishary.mp3')] },
+  { id: 'a11', name: 'منصور الزهراني', note: '', urls: [AD('a11-mansour-al-zahrani.mp3')] },
+  { id: 'a1', name: 'أحمد النفيس', note: '', urls: [AD('a1.mp3')] },
+  { id: 'a2', name: 'الحافظ مصطفى أوزجان', note: 'تركيا', urls: [AD('a2.mp3')] },
+  { id: 'makkah', name: 'أذان الحرم المكي', note: '', urls: [AD('makkah.mp3')] },
+  { id: 'madina', name: 'أذان المسجد النبوي', note: '', urls: [AD('madina.mp3'), AD('madinah.mp3')] },
+  { id: 'aqsa', name: 'أذان المسجد الأقصى', note: '', urls: [AD('alaqsa.mp3')] },
+  { id: 'fajr1', name: 'أذان الفجر', note: 'فيه «الصلاة خير من النوم»', fajr: true, urls: [AD('fajr.mp3')] },
+  { id: 'fajr2', name: 'أذان الفجر، مشاري العفاسي', note: 'فيه «الصلاة خير من النوم»', fajr: true, urls: [AD('fajr_alafasy.mp3')] },
+  { id: 'local', name: 'ملف أذان خاص بي', note: 'ضع ملفك في assets/audio/adhan.mp3', urls: ['assets/audio/adhan.mp3'] },
   { id: 'chime', name: 'نغمة تنبيه قصيرة', note: 'تعمل بدون إنترنت', chime: true }
 ];
+const BAD_ADHAN = new Set();
 const adhanById = id => ADHANS.find(a => a.id === id) || ADHANS[0];
 const adhanAudio = new Audio();
 adhanAudio.preload = 'none';
@@ -329,36 +356,53 @@ function chime() {
   } catch { /* audio not available */ }
 }
 
-function showAdhanBar(show, label = '') {
+function showAdhanBar(show, label = '', manualPlay = null) {
   let bar = $('#adhanbar');
   if (!show) { if (bar) bar.remove(); return; }
   if (!bar) {
     bar = document.createElement('div');
     bar.id = 'adhanbar';
     bar.className = 'adhan-bar';
-    bar.innerHTML = '<span></span><button class="btn small" type="button">إيقاف الأذان</button>';
-    bar.querySelector('button').addEventListener('click', stopAdhan);
+    bar.innerHTML = '<span></span><div class="row" style="gap:8px"><button class="btn small" id="ab-go" type="button" hidden>تشغيل الأذان</button><button class="btn small" id="ab-stop" type="button">إيقاف</button></div>';
+    bar.querySelector('#ab-stop').addEventListener('click', stopAdhan);
     document.body.appendChild(bar);
   }
   bar.querySelector('span').textContent = label;
+  const go = bar.querySelector('#ab-go');
+  go.hidden = !manualPlay;
+  go.onclick = () => { if (manualPlay) manualPlay(); go.hidden = true; };
 }
 
-async function playAdhan(label = 'الأذان', id = S.adhanId, preview = false) {
+async function tryAdhanUrls(a) {
+  for (const u of (a.urls || [])) {
+    adhanAudio.src = new URL(u, document.baseURI).href;
+    try { await adhanAudio.play(); return true; }
+    catch (e) {
+      if (e && e.name === 'AbortError') return 'abort';
+      if (e && e.name === 'NotAllowedError') return 'blocked';
+    }
+  }
+  return false;
+}
+async function playAdhan(label = 'الأذان', id = S.adhanId, preview = false, fallbackId = null) {
   stopAdhan();
   const a = adhanById(id);
   if (a.chime) { chime(); return; }
   ADH.id = a.id; ADH.loading = true; ADH.preview = preview;
   adhanEvent();
-  adhanAudio.src = new URL(a.url, document.baseURI).href;
-  try {
-    await adhanAudio.play();
-    showAdhanBar(true, label);
-  } catch (e) {
-    if (e && e.name === 'AbortError') return;   // stopped while loading
-    ADH.id = null; ADH.loading = false; adhanEvent();
-    chime();
-    toast(a.id === 'local' ? 'لم أجد الملف assets/audio/adhan.mp3، شُغّلت نغمة التنبيه.' : 'تعذّر تحميل الأذان. تحقق من الاتصال بالإنترنت. شُغّلت نغمة التنبيه.');
+  const r = await tryAdhanUrls(a);
+  if (r === 'abort') return;
+  if (r === true) { BAD_ADHAN.delete(a.id); showAdhanBar(true, label); return; }
+  if (r === 'blocked') {            // the browser needs a tap before it lets audio play
+    ADH.loading = false; adhanEvent();
+    showAdhanBar(true, label, () => adhanAudio.play().catch(() => {}));
+    return;
   }
+  BAD_ADHAN.add(a.id);
+  ADH.id = null; ADH.loading = false; adhanEvent();
+  if (!preview && fallbackId && fallbackId !== a.id) { playAdhan(label, fallbackId, false); return; }
+  chime();
+  toast(a.id === 'local' ? 'لم أجد الملف assets/audio/adhan.mp3، شُغّلت نغمة التنبيه.' : 'تعذّر تحميل هذا الأذان. تحقق من الاتصال، أو جرّب أذانًا آخر. شُغّلت نغمة التنبيه.');
 }
 function stopAdhan() {
   adhanAudio.pause();
@@ -383,7 +427,7 @@ function fireAdhan(key) {
   const p = PRAYERS.find(x => x.k === key);
   toast('حان الآن موعد صلاة ' + p.n);
   notify('حان موعد صلاة ' + p.n, loc.n);
-  if (S.adhanSound) playAdhan('أذان ' + p.n);
+  if (S.adhanSound) playAdhan('أذان ' + p.n, key === 'fajr' && S.fajrAdhan !== 'same' ? S.fajrAdhan : S.adhanId, false, S.adhanId);
   if (location.hash === '' || location.hash === '#/') route();
 }
 
@@ -444,8 +488,12 @@ async function route() {
   else if ((m = h.match(/^#\/duas\/(\w+)$/))) { tab = 'today'; fn = () => viewAdhkarCat(root, 'd', m[1]); }
   else if (h === '#/qibla') { tab = 'today'; fn = () => viewQibla(root); }
   else if (h === '#/tasbih') { tab = 'today'; fn = () => viewTasbih(root); }
-  else if (h === '#/adhans') { tab = 'settings'; fn = () => viewAdhans(root); }
-  else if (h === '#/settings') { tab = 'settings'; fn = () => viewSettings(root); }
+  else if (h === '#/adhans') { tab = 'profile'; fn = () => viewAdhans(root); }
+  else if (h === '#/settings') { tab = 'profile'; fn = () => viewSettings(root); }
+  else if (h === '#/profile') { tab = 'profile'; fn = () => viewProfile(root); }
+  else if (h === '#/developer') { tab = 'profile'; fn = () => viewDeveloper(root); }
+  else if (h === '#/privacy') { tab = 'profile'; fn = () => viewPrivacy(root); }
+  else if (h === '#/about') { tab = 'profile'; fn = () => viewAbout(root); }
   else { location.hash = '#/'; return; }
 
   // only the real Home page gets the floating bar over the hero; sub-pages of Home (adhkar, duas) use the normal bar
@@ -1453,7 +1501,29 @@ const RECITALS = [
     surahs: without([2, 3, 4, 5, 7, 9, 10, 11, 16, 23, 24, 26, 27, 28, 33, 48, 58, 59, 60, 62, 64, 65, 66]) },
   { id: 'mosad', name: 'عبد الرحمن مسعد', note: 'تلاوات مختارة',
     urlMap: MOSAD_MAP, surahs: MOSAD_SURAHS,
-    warn: 'تلاوات هذا القارئ المتوفرة هنا ١٢ سورة فقط، ومصدرها خارجي (archive.org)، فقد لا تعمل دائمًا.' }
+    warn: 'تلاوات هذا القارئ المتوفرة هنا ١٢ سورة فقط، ومصدرها خارجي (archive.org)، فقد لا تعمل دائمًا.' },
+  { id: 'yasser', name: 'ياسر الدوسري', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/yasser-dosari/r1/', surahs: ALL114 },
+  { id: 'shuraim', name: 'سعود الشريم', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/saud-shuraim/r1/', surahs: ALL114 },
+  { id: 'maher', name: 'ماهر المعيقلي', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/maher-muaiqly/r1/', surahs: ALL114 },
+  { id: 'sudais', name: 'عبد الرحمن السديس', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/abdulrahman-sudais/r1/', surahs: ALL114 },
+  { id: 'alafasy', name: 'مشاري راشد العفاسي', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/mishary-alafasy/r1/', surahs: ALL114 },
+  { id: 'ghamdi', name: 'سعد الغامدي', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/saad-ghamdi/r1/', surahs: ALL114 },
+  { id: 'qatami', name: 'ناصر القطامي', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/nasser-qatami/r1/', surahs: ALL114 },
+  { id: 'ajmi', name: 'أحمد العجمي', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/ahmad-ajmi/r1/', surahs: ALL114 },
+  { id: 'jaber', name: 'علي جابر', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/ali-jaber/r1/', surahs: ALL114 },
+  { id: 'baleela', name: 'بندر بليلة', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/bandar-baleela/r1/', surahs: ALL114 },
+  { id: 'abbad', name: 'فارس عباد', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/fares-abbad/r1/', surahs: ALL114 },
+  { id: 'jalil', name: 'خالد الجليل', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/khalid-jalil/r1/', surahs: ALL114 },
+  { id: 'abkar', name: 'إدريس أبكر', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/idrees-abkar/r1/', surahs: ALL114 },
+  { id: 'minshawi', name: 'محمد صديق المنشاوي', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/muhammad-minshawi/r1/', surahs: ALL114 },
+  { id: 'basit', name: 'عبد الباسط عبد الصمد', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/abdulbasit-abdulsamad/r3/', surahs: ALL114 },
+  { id: 'husary', name: 'محمود خليل الحصري', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/mahmoud-husary/r1/', surahs: ALL114 },
+  { id: 'rifai', name: 'هاني الرفاعي', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/hani-rifai/r1/', surahs: ALL114 },
+  { id: 'ayyub', name: 'محمد أيوب', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/muhammad-ayyub/r1/', surahs: ALL114 },
+  { id: 'hudhaifi', name: 'علي الحذيفي', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/ali-hudhaifi/r1/', surahs: ALL114 },
+  { id: 'budair', name: 'صلاح البدير', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/salah-budair/r1/', surahs: ALL114 },
+  { id: 'basfar', name: 'عبد الله بصفر', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/abdullah-basfar/r1/', surahs: ALL114 },
+  { id: 'qahtani', name: 'خالد القحطاني', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/khalid-qahtani/r1/', surahs: ALL114 }
 ];
 const recUrl = (rec, n) => rec.urlMap ? rec.urlMap[n] : rec.base + pad(n, 3) + '.mp3';
 
@@ -1565,13 +1635,16 @@ async function viewRecitations(root) {
   await loadQuran();
   root.innerHTML = `<div class="stack">
     <div><h1>التلاوات</h1><p class="muted" style="margin:6px 0 0">قرّاء لكل منهم سوره الخاصة بصوته. اختر قارئًا ثم سورة.</p></div>
-    <div class="rec-list">${RECITALS.map((r, i) => `
-      <a class="rec rec-link" href="#/recitations/${r.id}">
-        <div class="rec-av" style="--hs:${(i % 5) * 5}" aria-hidden="true">${r.name.charAt(0)}</div>
-        <div><h3>${r.name}</h3><p>${r.note}، ${AR(r.surahs.length)} سورة</p></div>
-      </a>`).join('')}</div>
+    <div class="search-bar"><input id="rc-q" type="search" placeholder="ابحث عن قارئ" aria-label="بحث عن قارئ" autocomplete="off"></div>
+    <div class="rec-list" id="rc-list"></div>
     <a class="btn" href="#/reciters" style="text-align:center;text-decoration:none">قرّاء المصحف المرتّل (آية بآية) ›</a>
   </div>`;
+  const card = (r, i) => `<a class="rec rec-link" href="#/recitations/${r.id}">
+      <div class="rec-av" style="--hs:${(i % 5) * 5}" aria-hidden="true">${r.name.charAt(0)}</div>
+      <div><h3>${r.name}</h3><p>${r.note}، ${AR(r.surahs.length)} سورة</p></div></a>`;
+  const paint = t => { const k = norm(t || ''); $('#rc-list').innerHTML = RECITALS.map((r, i) => [r, i]).filter(([r]) => !k || norm(r.name).includes(k)).map(([r, i]) => card(r, i)).join('') || '<p class="muted">لا نتائج.</p>'; };
+  $('#rc-q').addEventListener('input', e => paint(e.target.value));
+  paint('');
 }
 
 async function viewRecitationReciter(root, id) {
@@ -1618,7 +1691,7 @@ function viewReciters(root) {
   const initial = n => n.replace(/^(ال|عبد ال)/, '').trim().charAt(0) || n.charAt(0);
   root.innerHTML = `<div class="stack">
     <div><h1>القرّاء</h1><p class="muted" style="margin:6px 0 0">اختر الصوت الذي تحبه، وجرّب عيّنة قبل الاختيار.</p></div>
-    <a class="rec-banner" href="#/recitations"><span class="mi">${TOOL_ICONS.recite}</span><span><strong>التلاوات الكاملة</strong><span class="muted">رعد الكردي، إسلام صبحي، هزاع البلوشي، عبد الرحمن مسعد</span></span></a>
+    <a class="rec-banner" href="#/recitations"><span class="mi">${TOOL_ICONS.recite}</span><span><strong>التلاوات الكاملة</strong><span class="muted">رعد الكردي، إسلام صبحي، هزاع البلوشي، عبد الرحمن مسعد وغيرهم (٢٦ قارئًا)</span></span></a>
     <div class="rec-list" id="rec-list"></div>
     <section class="card full-listen">
       <h2>استمع إلى سورة كاملة</h2>
@@ -1940,6 +2013,7 @@ function viewSettings(root) {
   };
 
   root.innerHTML = `<div class="stack set-page">
+    <a class="back" href="#/profile">‹ ملفي</a>
     <h1>الإعدادات</h1>
 
     <section class="set-card">
@@ -1992,10 +2066,6 @@ function viewSettings(root) {
       <div class="switch-row"><label for="vib">اهتزاز عند التسبيح</label><input class="switch" type="checkbox" id="vib" ${S.vibrate ? 'checked' : ''}></div>
     </section>
 
-    <section class="set-card">
-      ${hd(I.info, 'عن التطبيق')}
-      <p class="muted set-note" style="margin:0">نص المصحف من مشروع Tanzil عبر حزمة quran-json، وحساب المواقيت بمكتبة Adhan، والتلاوات من everyayah.com وmp3quran.net، وتسجيلات الأذان من AlAdhan.com (Islamic Network)، والأذكار والأدعية من «حصن المسلم» (مجموعة rn0x/Adhkar-json). صورة الحرم: Tab59 وAl Jazeera English عبر Wikimedia Commons (CC BY-SA 2.0).</p>
-    </section>
   </div>`;
 
   $('#hero').value = S.heroMode;
@@ -2287,21 +2357,23 @@ async function viewAdhkarCat(root, kind, id) {
 function viewAdhans(root) {
   root.innerHTML = `<div class="stack">
     <a class="back" href="#/settings">‹ الإعدادات</a>
-    <div><h1>اختيار الأذان</h1><p class="muted" style="margin:6px 0 0">جرّب كل أذان قبل أن تختاره. المختار هو الذي يُشغَّل وقت الصلاة.</p></div>
+    <div><h1>اختيار الأذان</h1><p class="muted" style="margin:6px 0 0">جرّب كل أذان قبل أن تختاره. المختار هو الذي يُشغَّل وقت الصلاة. أذانا الفجر لهما زر «للفجر» ويُشغَّلان في صلاة الفجر فقط.</p></div>
     <div class="adhan-list">${ADHANS.map(a => `
       <div class="adhan-item" data-id="${a.id}">
         <button class="adhan-play" type="button" aria-label="تجربة ${a.name}"><span class="ic">▶</span></button>
         <div class="adhan-info"><strong>${a.name}</strong><small>${a.note || ''}</small></div>
         <button class="adhan-sel" type="button"></button>
       </div>`).join('')}</div>
-    <p class="muted" style="font-size:12.5px;margin:0">التسجيلات تُبَثّ من موقع AlAdhan.com (Islamic Network)، وتحتاج اتصالًا بالإنترنت. بدون اتصال تُشغَّل نغمة التنبيه القصيرة. الأذان العادي لا يتضمّن «الصلاة خير من النوم» الخاصة بالفجر.</p>
+    <p class="muted" style="font-size:12.5px;margin:0">التسجيلات تُبَثّ من موقع AlAdhan.com (Islamic Network) وتحتاج اتصالًا بالإنترنت. إذا تعذّر تحميل أذان يظهر عليه «تعذّر التحميل»، وتُشغَّل نغمة التنبيه القصيرة. حقوق التسجيلات لمؤذّنيها.</p>
   </div>`;
   const paint = () => $$('.adhan-item', root).forEach(el => {
-    const id = el.dataset.id, on = ADH.id === id, sel = S.adhanId === id;
+    const id = el.dataset.id, a = adhanById(id), on = ADH.id === id, sel = S.adhanId === id;
     el.classList.toggle('playing', on);
-    el.classList.toggle('sel', sel);
+    el.classList.toggle('sel', sel || (a.fajr && S.fajrAdhan === id));
+    el.classList.toggle('bad', BAD_ADHAN.has(id));
     $('.ic', el).textContent = on ? (ADH.loading ? '…' : '■') : '▶';
-    $('.adhan-sel', el).textContent = sel ? '✓ المختار' : 'اختيار';
+    $('small', el).textContent = BAD_ADHAN.has(id) ? 'تعذّر التحميل، تحقق من الاتصال' : (a.note || '');
+    $('.adhan-sel', el).textContent = a.fajr ? (S.fajrAdhan === id ? '✓ للفجر' : 'للفجر') : (sel ? '✓ المختار' : 'اختيار');
   });
   root.addEventListener('click', e => {
     const item = e.target.closest('.adhan-item');
@@ -2310,12 +2382,161 @@ function viewAdhans(root) {
     if (e.target.closest('.adhan-play')) {
       if (ADH.id === id) stopAdhan(); else playAdhan('تجربة: ' + a.name, id, true);
     } else if (e.target.closest('.adhan-sel')) {
-      S.adhanId = id; saveS(); paint(); toast('تم اختيار: ' + a.name);
+      if (a.fajr) { S.fajrAdhan = S.fajrAdhan === id ? 'same' : id; saveS(); paint(); toast(S.fajrAdhan === id ? 'سيُشغَّل هذا الأذان في صلاة الفجر' : 'أذان الفجر: نفس الأذان المختار'); }
+      else { S.adhanId = id; saveS(); paint(); toast('تم اختيار: ' + a.name); }
     }
   });
   window.addEventListener('adhanchange', paint);
   paint();
   return () => { window.removeEventListener('adhanchange', paint); if (ADH.preview) stopAdhan(); };
+}
+
+/* =====================================================================
+   Profile ("ملفي"): account, settings, developer, privacy, about
+   ===================================================================== */
+const GOOGLE_CLIENT_ID = '';   // put your Google OAuth Web Client ID here to enable "Sign in with Google" (see README)
+const APP_VERSION = '1.0.0';
+const DEV = { name: 'Ali Haj Hussain', phone: '+963956783552', phoneShown: '+963 956 783 552',
+  insta: 'https://www.instagram.com/b_xl.rs?lqvp=YnpncXExeGJmN3c1' };
+
+const UIC = {
+  user: svg('<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.9-3.6 3.9-5.6 7.5-5.6s6.6 2 7.5 5.6"/>'),
+  gear: svg('<circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.6M12 18.6v2.6M2.8 12h2.6M18.6 12h2.6M5.5 5.5l1.8 1.8M16.7 16.7l1.8 1.8M18.5 5.5l-1.8 1.8M7.3 16.7l-1.8 1.8"/>'),
+  code: svg('<path d="M8.5 7L3.5 12l5 5M15.5 7l5 5-5 5M13.6 5l-3.2 14"/>'),
+  shield: svg('<path d="M12 3l7.5 2.7v5.6c0 4.5-3 8.2-7.5 9.7-4.5-1.5-7.5-5.2-7.5-9.7V5.7z"/><path d="M9 12l2.2 2.2L15.5 10"/>'),
+  info: svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.8v.4"/>'),
+  chev: svg('<path d="M15 5l-7 7 7 7"/>'),
+  wa: svg('<path d="M20 11.5a8 8 0 0 1-11.9 7L4 19.5l1.1-3.9A8 8 0 1 1 20 11.5z"/><path d="M9.3 8.8c.2-.4.5-.4.8-.3l.7 1.6c.1.3-.3.7-.5.9.6 1.1 1.5 2 2.7 2.6.2-.2.6-.7.9-.6l1.6.8c.2.2.2.5-.1.9-.5.7-1.4 1-2.3.7-2.7-.8-4.5-2.7-5.1-5-.1-.7 0-1.2.3-1.6z" stroke-width="1.2"/>'),
+  ig: svg('<rect x="4" y="4" width="16" height="16" rx="4.5"/><circle cx="12" cy="12" r="3.6"/><circle cx="16.7" cy="7.3" r=".6"/>')
+};
+const googleG = '<svg viewBox="0 0 24 24" class="gsvg" aria-hidden="true"><path fill="#EA4335" d="M12 10.2v3.9h5.5c-.2 1.3-1.6 3.8-5.5 3.8a6 6 0 1 1 0-12c1.9 0 3.2.8 3.9 1.5l2.7-2.6A9.7 9.7 0 0 0 12 2a10 10 0 1 0 0 20c5.8 0 9.6-4 9.6-9.8 0-.7-.1-1.2-.2-1.7z"/></svg>';
+
+function jwtPayload(t) {
+  const b = t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+  return JSON.parse(decodeURIComponent(atob(b).split('').map(c => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)).join('')));
+}
+function loadGIS() {
+  return new Promise((res, rej) => {
+    if (window.google && google.accounts && google.accounts.id) return res();
+    const sc = document.createElement('script');
+    sc.src = 'https://accounts.google.com/gsi/client'; sc.async = true;
+    sc.onload = () => res(); sc.onerror = () => rej(new Error('gis'));
+    document.head.appendChild(sc);
+  });
+}
+function googleSignIn() {
+  if (!GOOGLE_CLIENT_ID) {
+    openDialog('تسجيل الدخول بحساب Google', `
+      <p style="margin:0;line-height:1.9">زر تسجيل الدخول جاهز في التطبيق، لكنه يحتاج إلى <b>معرّف عميل Google (Client ID)</b> يُنشئه مطوّر التطبيق من Google Cloud Console ويضعه في الإعدادات البرمجية. بعد ذلك يعمل الدخول مباشرة.</p>
+      <p class="muted dlg-note">الخطوات مكتوبة في ملف README داخل المشروع. حتى ذلك الحين يعمل التطبيق كاملًا بدون حساب.</p>`);
+    return;
+  }
+  openDialog('تسجيل الدخول بحساب Google', '<div id="g-btn-host" style="display:flex;justify-content:center;min-height:48px"><span class="muted">جارٍ التحميل…</span></div><p class="muted dlg-note">نقرأ اسمك وبريدك وصورتك فقط لعرضها في ملفك، وتبقى على جهازك.</p>', async d => {
+    try {
+      await loadGIS();
+      google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: resp => {
+          try {
+            const p = jwtPayload(resp.credential);
+            store.set('user', { name: p.name || p.given_name || 'مستخدم', email: p.email || '', picture: p.picture || '' });
+            closeDialog(); toast('تم تسجيل الدخول'); route();
+          } catch { toast('تعذّر قراءة بيانات الحساب'); }
+        }
+      });
+      const host = $('#g-btn-host', d); host.innerHTML = '';
+      google.accounts.id.renderButton(host, { theme: 'outline', size: 'large', shape: 'pill', text: 'signin_with', width: 280 });
+    } catch { const h = $('#g-btn-host', d); if (h) h.innerHTML = '<span class="muted">تعذّر الاتصال بخدمة Google. تحقق من الإنترنت.</span>'; }
+  });
+}
+function googleSignOut() {
+  store.set('user', null);
+  try { if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect(); } catch { /* ignore */ }
+  toast('تم تسجيل الخروج'); route();
+}
+
+function subPage(root, title, body, extra = '') {
+  root.innerHTML = `<div class="stack sub-page">
+    <a class="back" href="#/profile">‹ ملفي</a>
+    <h1>${title}</h1>${extra}${body}</div>`;
+}
+
+function viewProfile(root) {
+  const u = store.get('user', null);
+  const row = (href, ic, t, sub) => `<a class="prof-row" href="${href}"><span class="set-ic">${ic}</span><span class="prof-t"><strong>${t}</strong><small class="muted">${sub}</small></span><span class="chev">${UIC.chev}</span></a>`;
+  root.innerHTML = `<div class="stack prof">
+    <section class="prof-card">
+      <div class="prof-av">${u && u.picture ? `<img src="${u.picture}" alt="" referrerpolicy="no-referrer">` : UIC.user}</div>
+      <div class="prof-name">${u ? u.name : 'أهلًا بك في نُور'}</div>
+      <div class="prof-mail muted">${u ? u.email : 'سجّل الدخول لإظهار اسمك وصورتك في ملفك'}</div>
+      ${u ? '<button class="btn" id="g-out" type="button">تسجيل الخروج</button>'
+          : `<button class="g-btn" id="g-in" type="button">${googleG}<span>تسجيل الدخول بحساب Google</span></button>`}
+    </section>
+    <nav class="prof-list" aria-label="أقسام">
+      ${row('#/settings', UIC.gear, 'الإعدادات', 'المظهر والألوان، الموقع، الأذان، القرآن')}
+      ${row('#/developer', UIC.code, 'مطوّر التطبيق', 'تواصل مع المطوّر')}
+      ${row('#/privacy', UIC.shield, 'سياسة الخصوصية', 'كيف نتعامل مع بياناتك')}
+      ${row('#/about', UIC.info, 'عن التطبيق', `الإصدار ${APP_VERSION} والمصادر`)}
+    </nav>
+  </div>`;
+  const gi = $('#g-in'); if (gi) gi.onclick = googleSignIn;
+  const go = $('#g-out'); if (go) go.onclick = googleSignOut;
+}
+
+function viewDeveloper(root) {
+  const msg = encodeURIComponent('السلام عليكم، أريد الاستفسار عن خدمة تطوير (تطبيق / موقع / لعبة).');
+  subPage(root, 'مطوّر التطبيق', `
+    <section class="dev-card">
+      <div class="dev-av" aria-hidden="true">A</div>
+      <div class="dev-name">Ali Haj Hussain</div>
+      <p class="dev-line">تم تطوير التطبيق في سوريا، إدلب، بواسطة <b>Ali Haj Hussain</b>.</p>
+    </section>
+    <section class="set-card">
+      <p style="margin:0;line-height:2">إذا كنت تريد خدمة مثل: <b>بناء تطبيقات</b> أو <b>مواقع</b> أو <b>ألعاب</b>، يمكنك التواصل مع المطوّر عبر:</p>
+      <a class="contact wa" href="https://wa.me/${DEV.phone.replace('+', '')}?text=${msg}" target="_blank" rel="noopener noreferrer">${UIC.wa}<span><strong>واتساب</strong><small dir="ltr">${DEV.phoneShown}</small></span></a>
+      <a class="contact ig" href="${DEV.insta}" target="_blank" rel="noopener noreferrer">${UIC.ig}<span><strong>إنستغرام</strong><small dir="ltr">@b_xl.rs</small></span></a>
+    </section>`);
+}
+
+function viewPrivacy(root) {
+  const sec = (t, b) => `<section class="set-card"><h2 class="pv-h">${t}</h2>${b}</section>`;
+  subPage(root, 'سياسة الخصوصية', `
+    <p class="muted" style="margin:0">آخر تحديث: ١١ كانون الأول ٢٠٢٦</p>
+    ${sec('باختصار', '<p>تطبيق «نُور» مجاني، لا يحتوي إعلانات ولا أدوات تتبّع أو تحليلات، وليس له خادم يجمع بياناتك. معظم ما تفعله يبقى على جهازك.</p>')}
+    ${sec('ما الذي يُحفظ على جهازك', '<p>تُحفظ في تخزين المتصفح المحلي على جهازك فقط: إعداداتك (الثيم، القارئ، الأذان، طريقة الحساب)، المدينة أو الموقع الذي اخترته، العلامات في المصحف وآخر موضع قراءة، وتقدّم التسبيح والأذكار. لا يُرسَل شيء من هذا إلى أي خادم تابع للتطبيق.</p>')}
+    ${sec('الموقع', '<p>إذا سمحت للتطبيق بالموقع فإنه يُستخدم داخل جهازك لحساب مواقيت الصلاة واتجاه القبلة، ولا يُرسَل إلى أي جهة. يمكنك بدلًا من ذلك اختيار مدينة يدويًا.</p>')}
+    ${sec('الإشعارات', '<p>تُستخدم لتنبيهك وقت الصلاة، وتُدار محليًا على جهازك. يمكنك إيقافها من التطبيق أو من إعدادات المتصفح.</p>')}
+    ${sec('خدمات خارجية', '<p>عند تشغيل التلاوة أو الأذان أو عرض صورة الحرم يطلب جهازك الملفات مباشرة من: <b>everyayah.com</b> و<b>cdn.mp3quran.net</b> و<b>cdn.aladhan.com</b> و<b>archive.org</b> و<b>commons.wikimedia.org</b>. هذه المواقع قد ترى عنوان الـIP ونوع المتصفح كأي طلب ويب عادي، وتخضع لسياساتها الخاصة. لا نشارك معها أي بيانات عنك.</p>')}
+    ${sec('تسجيل الدخول بحساب Google (اختياري)', '<p>عند تفعيله نقرأ اسمك وبريدك وصورتك لنعرضها في صفحة ملفي فقط، وتبقى محفوظة على جهازك ولا نرسلها لأي خادم. «تسجيل الخروج» يحذفها من جهازك. عملية الدخول نفسها تجري عند Google وفق سياستها.</p>')}
+    ${sec('حذف بياناتك', '<p>اضغط «تسجيل الخروج» لحذف بيانات الحساب، أو امسح بيانات الموقع من إعدادات المتصفح لحذف كل ما حُفظ في التطبيق.</p>')}
+    ${sec('الأطفال', '<p>لا نجمع بيانات عن أي شخص، بمن فيهم الأطفال.</p>')}
+    ${sec('التواصل', '<p>لأي استفسار عن الخصوصية تواصل مع المطوّر من صفحة <a href="#/developer" style="color:var(--accent)">مطوّر التطبيق</a>.</p>')}`);
+}
+
+function viewAbout(root) {
+  const li = t => `<li>${t}</li>`;
+  subPage(root, 'عن التطبيق', `
+    <section class="dev-card">
+      <div class="dev-av" aria-hidden="true">نُ</div>
+      <div class="dev-name">نُور</div>
+      <p class="dev-line">القرآن الكريم، مواقيت الصلاة والأذان، التقويم الهجري، الأذكار والأدعية والتسبيح في تطبيق واحد.<br><span class="muted">الإصدار ${APP_VERSION}</span></p>
+    </section>
+    <section class="set-card"><h2 class="pv-h">ماذا يقدّم</h2><ul class="pv-list">
+      ${li('مصحف بصفحاته الـ٦٠٤ مع تلاوة آية بآية بأصوات ١٨ قارئًا')}
+      ${li('تلاوات كاملة لسور القرآن بأصوات ٢٦ قارئًا')}
+      ${li('مواقيت الصلاة والأذان بعدة أصوات وإشعارات')}
+      ${li('تقويم هجري وميلادي بالمناسبات الإسلامية')}
+      ${li('أذكار وأدعية وتسبيح بسبحة الحبات')}</ul></section>
+    <section class="set-card"><h2 class="pv-h">المصادر والتراخيص</h2><ul class="pv-list">
+      ${li('نص القرآن: مشروع Tanzil عبر حزمة quran-json')}
+      ${li('ترقيم صفحات المصحف: حزمة quran-meta')}
+      ${li('حساب المواقيت: مكتبة Adhan JS (MIT)')}
+      ${li('التلاوات: everyayah.com وmp3quran.net')}
+      ${li('تسجيلات الأذان: AlAdhan.com (Islamic Network)، وحقوقها لمؤذّنيها')}
+      ${li('الأذكار والأدعية: «حصن المسلم» عبر مجموعة rn0x/Adhkar-json')}
+      ${li('صورة الحرم: Tab59 وAl Jazeera English عبر Wikimedia Commons (CC BY-SA 2.0)')}
+      ${li('الخطوط: Reem Kufi وIBM Plex Sans Arabic وAmiri Quran (SIL OFL)')}</ul></section>
+    <p class="muted" style="font-size:13px;margin:0">النصوص الدينية منقولة من مصادر مفتوحة، فيُرجى مراجعتها على مصادرها المعتمدة. إذا وجدت خطأ، تواصل مع المطوّر.</p>`);
 }
 
 /* =====================================================================
