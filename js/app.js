@@ -324,6 +324,11 @@ const ADHANS = [
   { id: 'a11', name: 'منصور الزهراني', note: '', urls: [AD('a11-mansour-al-zahrani.mp3')] },
   { id: 'a1', name: 'أحمد النفيس', note: '', urls: [AD('a1.mp3')] },
   { id: 'a2', name: 'الحافظ مصطفى أوزجان', note: 'تركيا', urls: [AD('a2.mp3')] },
+  { id: 'a3', name: 'أذان كارل جنكينز', note: 'من Mass for Peace', urls: [AD('a3.mp3')] },
+  { id: 'a5', name: 'أذان إضافي (a5)', note: 'AlAdhan — تحقّق من المؤذن بالاستماع', urls: [AD('a5.mp3')] },
+  { id: 'a6', name: 'أذان إضافي (a6)', note: 'AlAdhan — تحقّق من المؤذن بالاستماع', urls: [AD('a6.mp3')] },
+  { id: 'a8', name: 'أذان إضافي (a8)', note: 'AlAdhan — تحقّق من المؤذن بالاستماع', urls: [AD('a8.mp3')] },
+  { id: 'a10', name: 'أذان إضافي (a10)', note: 'AlAdhan — تحقّق من المؤذن بالاستماع', urls: [AD('a10.mp3')] },
   { id: 'makkah', name: 'أذان الحرم المكي', note: '', urls: [AD('makkah.mp3')] },
   { id: 'madina', name: 'أذان المسجد النبوي', note: '', urls: [AD('madina.mp3'), AD('madinah.mp3')] },
   { id: 'aqsa', name: 'أذان المسجد الأقصى', note: '', urls: [AD('alaqsa.mp3')] },
@@ -336,6 +341,30 @@ const BAD_ADHAN = new Set();
 const adhanById = id => ADHANS.find(a => a.id === id) || ADHANS[0];
 const adhanAudio = new Audio();
 adhanAudio.preload = 'none';
+
+/* Preload the chosen adhan so choosing/previewing it does not wait for a full
+   network fetch first. Never calls play() (autoplay policy): it only warms
+   the audio element + cache until canplaythrough, with a 10s timeout. */
+let adhanReady = null, adhanReadyId = null;
+function preloadAdhan(id) {
+  const a = adhanById(id);
+  if (!a || a.chime || a.id === 'local' || ADH.id) return Promise.resolve(false);
+  if (adhanReadyId === a.id && adhanReady) return adhanReady;
+  adhanReadyId = a.id;
+  adhanAudio.preload = 'auto';
+  adhanAudio.src = new URL(a.urls[0], document.baseURI).href;
+  try { adhanAudio.load(); } catch { /* ignore */ }
+  adhanReady = Promise.race([
+    new Promise(res => {
+      const ok = () => res(true);
+      const bad = () => res(false);
+      adhanAudio.addEventListener('canplaythrough', ok, { once: true });
+      adhanAudio.addEventListener('error', bad, { once: true });
+    }),
+    new Promise(res => setTimeout(() => res(false), 10000))
+  ]);
+  return adhanReady;
+}
 const ADH = { id: null, loading: false, preview: false };
 const adhanEvent = () => window.dispatchEvent(new Event('adhanchange'));
 let adhanTimer = null;
@@ -390,6 +419,7 @@ async function playAdhan(label = 'الأذان', id = S.adhanId, preview = false
   if (a.chime) { chime(); return; }
   ADH.id = a.id; ADH.loading = true; ADH.preview = preview;
   adhanEvent();
+  if (adhanReadyId === a.id && adhanReady) await adhanReady;
   const r = await tryAdhanUrls(a);
   if (r === 'abort') return;
   if (r === true) { BAD_ADHAN.delete(a.id); showAdhanBar(true, label); return; }
@@ -444,6 +474,7 @@ function scheduleAdhan() {
   cand.sort((a, b) => a.at - b.at);
   const nx = cand[0];
   if (!nx) return;
+  if (nx.at - now < 5 * 60 * 1000) preloadAdhan(nx.k === 'fajr' && S.fajrAdhan !== 'same' ? S.fajrAdhan : S.adhanId);
   const wait = Math.min(nx.at - now, 3 * 3600 * 1000);
   adhanTimer = setTimeout(() => {
     if (Date.now() >= +nx.at - 1500) { lastFired = +nx.at; fireAdhan(nx.k); }
@@ -486,7 +517,6 @@ async function route() {
   else if ((m = h.match(/^#\/adhkar\/(\w+)$/))) { tab = 'today'; fn = () => viewAdhkarCat(root, 'a', m[1]); }
   else if (h === '#/duas') { tab = 'today'; fn = () => viewCollection(root, 'd'); }
   else if ((m = h.match(/^#\/duas\/(\w+)$/))) { tab = 'today'; fn = () => viewAdhkarCat(root, 'd', m[1]); }
-  else if (h === '#/qibla') { tab = 'today'; fn = () => viewQibla(root); }
   else if (h === '#/tasbih') { tab = 'today'; fn = () => viewTasbih(root); }
   else if (h === '#/adhans') { tab = 'profile'; fn = () => viewAdhans(root); }
   else if (h === '#/settings') { tab = 'profile'; fn = () => viewSettings(root); }
@@ -561,7 +591,6 @@ const setIcons = (map, root = document) => Object.entries(map).forEach(([sel, ic
 
 const TOOL_ICONS = {
   recite: '<svg viewBox="0 0 24 24"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="13" width="4" height="7" rx="1.6"/><rect x="17" y="13" width="4" height="7" rx="1.6"/><path d="M10 11v4M12 9v8M14 11v4"/></svg>',
-  qibla: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M15.6 8.4l-2.1 5.1-5.1 2.1 2.1-5.1z"/></svg>',
   tasbih: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.6"/></svg>',
   quran: '<svg viewBox="0 0 24 24"><path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v13c-3-1-6-1-8 1-2-2-5-2-8-1z"/><path d="M12 6v13"/></svg>',
   adhkar: '<svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.4"/><path d="M9 2.5v1.6M9 13.9v1.6M2.5 9h1.6M13.9 9h1.6M4.4 4.4l1.1 1.1M12.5 12.5l1.1 1.1M13.6 4.4l-1.1 1.1M5.5 12.5l-1.1 1.1"/><path d="M20 14.5A5.5 5.5 0 1 1 13.5 8a4.3 4.3 0 0 0 6.5 6.5z"/></svg>',
@@ -1737,87 +1766,6 @@ function viewReciters(root) {
 }
 
 /* =====================================================================
-   View: Qibla
-   ===================================================================== */
-function viewQibla(root) {
-  if (loc.fallback) {
-    root.innerHTML = `<div class="stack"><a class="back" href="#/">‹ الرئيسية</a><h1>اتجاه القبلة</h1>
-      <div class="card stack"><p style="margin:0">لحساب اتجاه القبلة نحتاج إلى موقعك.</p>
-      <button class="btn primary" id="geo" type="button">استخدم موقعي</button>
-      <a class="btn" href="#/settings" style="text-align:center;text-decoration:none">اختر مدينة يدويًا</a></div></div>`;
-    $('#geo').onclick = () => useMyLocation(() => route());
-    return;
-  }
-  const bearing = adhan.Qibla(new adhan.Coordinates(loc.lat, loc.lng));
-  const marks = [];
-  for (let d = 0; d < 360; d += 15) {
-    const long = d % 90 === 0;
-    marks.push(`<line class="t" x1="160" y1="${long ? 12 : 12}" x2="160" y2="${long ? 26 : 20}" transform="rotate(${d} 160 160)"/>`);
-  }
-  root.innerHTML = `<div class="stack">
-    <a class="back" href="#/">‹ الرئيسية</a>
-    <h1>اتجاه القبلة</h1>
-    <div class="compass" id="compass">
-      <svg viewBox="0 0 320 320" role="img" aria-label="بوصلة القبلة">
-        <path class="fixed-pointer" d="M160 -8 l11 18 h-22z"/>
-        <g id="dial">
-          <circle class="ring" cx="160" cy="160" r="150"/>
-          ${marks.join('')}
-          <text class="n" x="160" y="52">ش</text>
-          <text class="n" x="284" y="166">ق</text>
-          <text class="n" x="160" y="288">ج</text>
-          <text class="n" x="36" y="166">غ</text>
-          <g transform="rotate(${bearing.toFixed(2)} 160 160)">
-            <path class="q-marker" d="M160 62 l12 24 h-24z"/>
-            <rect class="q-marker" x="150" y="92" width="20" height="20" rx="3"/>
-          </g>
-        </g>
-      </svg>
-    </div>
-    <div class="qibla-deg"><b class="num">${AR(Math.round(bearing))}°</b><span>من الشمال الحقيقي باتجاه عقارب الساعة</span></div>
-    <button class="btn primary" id="enable-compass" type="button">تشغيل البوصلة</button>
-    <p class="muted" id="compass-msg">وجّه الجهاز أفقيًا، وعندما يتطابق المربع الذهبي مع السهم الأخضر في الأعلى فأنت باتجاه القبلة. تحتاج هذه الميزة إلى حساس بوصلة في الجهاز.</p>
-  </div>`;
-
-  const dial = $('#dial'), comp = $('#compass'), msg = $('#compass-msg');
-  let heading = null, aligned = false, listening = false;
-
-  function apply(h) {
-    heading = h;
-    dial.setAttribute('transform', `rotate(${(-h).toFixed(1)} 160 160)`);
-    const diff = ((bearing - h + 540) % 360) - 180;
-    const ok = Math.abs(diff) < 4;
-    comp.classList.toggle('aligned', ok);
-    if (ok && !aligned && navigator.vibrate) navigator.vibrate(40);
-    aligned = ok;
-  }
-  const onAbs = e => { if (e.alpha != null) apply((360 - e.alpha) % 360); };
-  const onRel = e => { if (e.webkitCompassHeading != null) apply(e.webkitCompassHeading); };
-
-  async function start() {
-    if (listening) return;
-    try {
-      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-        const r = await DeviceOrientationEvent.requestPermission();
-        if (r !== 'granted') { msg.textContent = 'لم يُسمح بالوصول إلى حساس البوصلة.'; return; }
-      }
-    } catch { msg.textContent = 'تعذّر تفعيل البوصلة.'; return; }
-    window.addEventListener('deviceorientationabsolute', onAbs, true);
-    window.addEventListener('deviceorientation', onRel, true);
-    listening = true;
-    $('#enable-compass').hidden = true;
-    msg.textContent = 'حرّك الجهاز على شكل رقم ٨ لمعايرة البوصلة إن بدت القراءة غير دقيقة.';
-    setTimeout(() => { if (heading === null) msg.textContent = 'لم يصل أي قراءة من الحساس. استخدم الزاوية الظاهرة أعلاه مع بوصلة خارجية.'; }, 2500);
-  }
-  $('#enable-compass').onclick = start;
-
-  return () => {
-    window.removeEventListener('deviceorientationabsolute', onAbs, true);
-    window.removeEventListener('deviceorientation', onRel, true);
-  };
-}
-
-/* =====================================================================
    View: Tasbih
    ===================================================================== */
 function viewTasbih(root) {
@@ -2043,7 +1991,6 @@ function viewSettings(root) {
         <select id="method">${opts(METHODS, S.method)}</select></label>
       <label class="field">المذهب (وقت العصر)
         <select id="madhab"><option value="shafi" ${S.madhab === 'shafi' ? 'selected' : ''}>الجمهور (شافعي، مالكي، حنبلي)</option><option value="hanafi" ${S.madhab === 'hanafi' ? 'selected' : ''}>حنفي</option></select></label>
-      <a class="pick-row" href="#/qibla"><span><strong>اتجاه القبلة</strong><span class="muted">بوصلة تعتمد حساس جهازك</span></span><span class="chev">${I.chev}</span></a>
     </section>
 
     <section class="set-card">
@@ -2371,8 +2318,12 @@ function viewAdhans(root) {
     el.classList.toggle('playing', on);
     el.classList.toggle('sel', sel || (a.fajr && S.fajrAdhan === id));
     el.classList.toggle('bad', BAD_ADHAN.has(id));
+    const loading = ADH.loading && ADH.id === id;
+    el.classList.toggle('loading', loading);
+    $('.adhan-play', el).disabled = loading;
+    $('.adhan-sel', el).disabled = loading;
     $('.ic', el).textContent = on ? (ADH.loading ? '…' : '■') : '▶';
-    $('small', el).textContent = BAD_ADHAN.has(id) ? 'تعذّر التحميل، تحقق من الاتصال' : (a.note || '');
+    $('small', el).textContent = BAD_ADHAN.has(id) ? 'تعذّر التحميل، تحقق من الاتصال' : (loading ? 'جارٍ تحميل الأذان…' : (a.note || ''));
     $('.adhan-sel', el).textContent = a.fajr ? (S.fajrAdhan === id ? '✓ للفجر' : 'للفجر') : (sel ? '✓ المختار' : 'اختيار');
   });
   root.addEventListener('click', e => {
@@ -2382,12 +2333,13 @@ function viewAdhans(root) {
     if (e.target.closest('.adhan-play')) {
       if (ADH.id === id) stopAdhan(); else playAdhan('تجربة: ' + a.name, id, true);
     } else if (e.target.closest('.adhan-sel')) {
-      if (a.fajr) { S.fajrAdhan = S.fajrAdhan === id ? 'same' : id; saveS(); paint(); toast(S.fajrAdhan === id ? 'سيُشغَّل هذا الأذان في صلاة الفجر' : 'أذان الفجر: نفس الأذان المختار'); }
-      else { S.adhanId = id; saveS(); paint(); toast('تم اختيار: ' + a.name); }
+      if (a.fajr) { S.fajrAdhan = S.fajrAdhan === id ? 'same' : id; saveS(); paint(); if (S.fajrAdhan === id) preloadAdhan(id); toast(S.fajrAdhan === id ? 'سيُشغَّل هذا الأذان في صلاة الفجر' : 'أذان الفجر: نفس الأذان المختار'); }
+      else { S.adhanId = id; saveS(); paint(); preloadAdhan(id); toast('تم اختيار: ' + a.name); }
     }
   });
   window.addEventListener('adhanchange', paint);
   paint();
+  preloadAdhan(S.adhanId);
   return () => { window.removeEventListener('adhanchange', paint); if (ADH.preview) stopAdhan(); };
 }
 
@@ -2504,7 +2456,7 @@ function viewPrivacy(root) {
     <p class="muted" style="margin:0">آخر تحديث: ١١ كانون الأول ٢٠٢٦</p>
     ${sec('باختصار', '<p>تطبيق «نُور» مجاني، لا يحتوي إعلانات ولا أدوات تتبّع أو تحليلات، وليس له خادم يجمع بياناتك. معظم ما تفعله يبقى على جهازك.</p>')}
     ${sec('ما الذي يُحفظ على جهازك', '<p>تُحفظ في تخزين المتصفح المحلي على جهازك فقط: إعداداتك (الثيم، القارئ، الأذان، طريقة الحساب)، المدينة أو الموقع الذي اخترته، العلامات في المصحف وآخر موضع قراءة، وتقدّم التسبيح والأذكار. لا يُرسَل شيء من هذا إلى أي خادم تابع للتطبيق.</p>')}
-    ${sec('الموقع', '<p>إذا سمحت للتطبيق بالموقع فإنه يُستخدم داخل جهازك لحساب مواقيت الصلاة واتجاه القبلة، ولا يُرسَل إلى أي جهة. يمكنك بدلًا من ذلك اختيار مدينة يدويًا.</p>')}
+    ${sec('الموقع', '<p>إذا سمحت للتطبيق بالموقع فإنه يُستخدم داخل جهازك لحساب مواقيت الصلاة، ولا يُرسَل إلى أي جهة. يمكنك بدلًا من ذلك اختيار مدينة يدويًا.</p>')}
     ${sec('الإشعارات', '<p>تُستخدم لتنبيهك وقت الصلاة، وتُدار محليًا على جهازك. يمكنك إيقافها من التطبيق أو من إعدادات المتصفح.</p>')}
     ${sec('خدمات خارجية', '<p>عند تشغيل التلاوة أو الأذان أو عرض صورة الحرم يطلب جهازك الملفات مباشرة من: <b>everyayah.com</b> و<b>cdn.mp3quran.net</b> و<b>cdn.aladhan.com</b> و<b>archive.org</b> و<b>commons.wikimedia.org</b>. هذه المواقع قد ترى عنوان الـIP ونوع المتصفح كأي طلب ويب عادي، وتخضع لسياساتها الخاصة. لا نشارك معها أي بيانات عنك.</p>')}
     ${sec('تسجيل الدخول بحساب Google (اختياري)', '<p>عند تفعيله نقرأ اسمك وبريدك وصورتك لنعرضها في صفحة ملفي فقط، وتبقى محفوظة على جهازك ولا نرسلها لأي خادم. «تسجيل الخروج» يحذفها من جهازك. عملية الدخول نفسها تجري عند Google وفق سياستها.</p>')}
@@ -2535,7 +2487,7 @@ function viewAbout(root) {
       ${li('تسجيلات الأذان: AlAdhan.com (Islamic Network)، وحقوقها لمؤذّنيها')}
       ${li('الأذكار والأدعية: «حصن المسلم» عبر مجموعة rn0x/Adhkar-json')}
       ${li('صورة الحرم: Tab59 وAl Jazeera English عبر Wikimedia Commons (CC BY-SA 2.0)')}
-      ${li('الخطوط: Reem Kufi وIBM Plex Sans Arabic وAmiri Quran (SIL OFL)')}</ul></section>
+      ${li('خط الواجهة: خط النظام، وخط المصحف: Amiri Quran (SIL OFL)')}</ul></section>
     <p class="muted" style="font-size:13px;margin:0">النصوص الدينية منقولة من مصادر مفتوحة، فيُرجى مراجعتها على مصادرها المعتمدة. إذا وجدت خطأ، تواصل مع المطوّر.</p>`);
 }
 
