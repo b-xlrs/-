@@ -2705,7 +2705,7 @@ function viewAdhans(root) {
 /* =====================================================================
    Profile ("ملفي"): account, settings, developer, privacy, about
    ===================================================================== */
-const GOOGLE_CLIENT_ID = '';   // put your Google OAuth Web Client ID here to enable "Sign in with Google" (see README)
+const GOOGLE_CLIENT_ID = '124871052169-t1q5cfaln855act6btprksv24bbvgllm.apps.googleusercontent.com';   // Google OAuth Web Client ID — "Sign in with Google"
 const APP_VERSION = '1.1.0';
 const DEV = { name: 'Ali Haj Hussain', phone: '+963956783552', phoneShown: '+963 956 783 552',
   insta: 'https://www.instagram.com/b_xl.rs' };
