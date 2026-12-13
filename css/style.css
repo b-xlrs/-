@@ -272,6 +272,12 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; 
 .resume .small { color: var(--muted); font-size: 13px; }
 .resume .big { font-size: 20px; font-weight: 600; }
 .surah-list { list-style: none; margin: 0; padding: 0; }
+.surah-list li { display: flex; align-items: center; gap: 4px; }
+.surah-list li > a { flex: 1; min-width: 0; }
+.fav-btn { flex: none; border: 0; background: none; color: var(--muted); font-size: 22px; min-width: 40px; min-height: 40px; cursor: pointer; }
+.fav-btn.on { color: var(--accent); }
+#rt-fav { font-size: 20px; }
+#rt-fav.on { color: var(--accent); }
 .surah-list a { display: flex; align-items: center; gap: 14px; padding: 12px 2px; text-decoration: none; border-bottom: 1px solid var(--line); }
 .s-num {
   width: 40px; height: 40px; flex: none; display: grid; place-items: center;
@@ -307,6 +313,11 @@ h2.sec { margin: 22px 0 6px; font-size: 15px; color: var(--muted); font-weight: 
 .ay { cursor: pointer; border-radius: 8px; padding: 2px 3px; transition: background-color .2s; }
 .ay:hover { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .ay.sel { background: color-mix(in srgb, var(--accent) 16%, transparent); }
+.w { border-radius: 4px; padding: 0 1px; }
+.ay.sel .w { background: transparent; }
+tajweed { color: var(--accent); }
+tajweed.ham_wasl { color: var(--muted); }
+tajweed.laam_shamsiyah { color: var(--sage); }
 .ay.playing { background: color-mix(in srgb, var(--sage) 28%, transparent); }
 .ay .mk { color: var(--accent); font-size: .72em; white-space: nowrap; padding: 0 .15em; }
 .ay.bm .mk::after { content: '🔖'; font-size: .8em; }
@@ -559,6 +570,7 @@ body.has-player #view.reader, body.has-splayer #view.reader { padding-bottom: ca
 /* ---------- Quran index top bar: Surahs | Juz ---------- */
 .q-bar {
   position: sticky; top: 0; z-index: 11; margin: -18px -16px 10px; padding: calc(18px + var(--safe-t)) 16px 10px;
+.q-bar .seg { grid-template-columns: repeat(3, 1fr); }
   background: color-mix(in srgb, var(--bg) 94%, transparent);
   border-bottom: 1px solid var(--line);
   display: flex; flex-direction: column; gap: 10px;
@@ -809,10 +821,15 @@ body.no-scroll { overflow: hidden; }
 .adhan-info small { color: var(--muted); font-size: 12.5px; }
 .adhan-sel { flex: none; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); border-radius: 12px; min-height: 40px; padding: 0 14px; font-size: 14px; }
 .adhan-item.sel .adhan-sel { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
-.adhan-item.loading .adhan-play { animation: adhan-spin 1s linear infinite; }
 .adhan-item.loading .adhan-play, .adhan-item.loading .adhan-sel { opacity: .65; }
 .adhan-item.loading .adhan-play:disabled, .adhan-item.loading .adhan-sel:disabled { cursor: wait; }
-@keyframes adhan-spin { to { transform: rotate(360deg); } }
+.adhan-play-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; }
+.adhan-prog { width: 48px; height: 3px; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
+.adhan-prog i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
+.adhan-prog.indet i { width: 40%; animation: progSlide 1s linear infinite; }
+@keyframes progSlide { from { margin-inline-start: -40%; } to { margin-inline-start: 100%; } }
+.adhan-dl { flex: none; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); border-radius: 12px; min-width: 40px; min-height: 40px; padding: 0 10px; font-size: 16px; }
+.adhan-dl:disabled { opacity: .65; cursor: wait; }
 
 /* =====================================================================
    Players (ayah + full surah), icons, reader surah buttons

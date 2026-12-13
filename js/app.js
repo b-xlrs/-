@@ -168,7 +168,7 @@ const DEFAULTS = {
   theme: 'dark',
   themeV: 2,
   heroMode: 'photo',
-  adhanId: 'a9',
+  adhanId: 'a1',
   fajrAdhan: 'same',
   vibrate: true,
   palette: 'emblem',
@@ -177,6 +177,13 @@ const DEFAULTS = {
 };
 const S = Object.assign({}, DEFAULTS, store.get('settings', {}));
 S.adhan = Object.assign({}, DEFAULTS.adhan, S.adhan);
+/* One-time migration (v18): the default adhan is now Ahmed Al-Nafis (a1).
+   Users who never changed the adhan (still on the old default a9) move to a1;
+   anyone who deliberately picked another adhan keeps it. */
+if (!store.get('adhanDefaultV2', false)) {
+  if (S.adhanId === 'a9') { S.adhanId = 'a1'; saveS(); }
+  store.set('adhanDefaultV2', true);
+}
 if (S.themeV !== 2) { S.theme = 'dark'; S.themeV = 2; }
 const saveS = () => store.set('settings', S);
 
@@ -342,30 +349,69 @@ const adhanById = id => ADHANS.find(a => a.id === id) || ADHANS[0];
 const adhanAudio = new Audio();
 adhanAudio.preload = 'none';
 
-/* Preload the chosen adhan so choosing/previewing it does not wait for a full
-   network fetch first. Never calls play() (autoplay policy): it only warms
-   the audio element + cache until canplaythrough, with a 10s timeout. */
-let adhanReady = null, adhanReadyId = null;
-function preloadAdhan(id) {
+/* Download the chosen adhan with real progress. The <audio> element loads
+   cross-origin without CORS, so progress is measured from buffered/duration
+   (buffered fraction, not bytes): pct is 0..100, or -1 while the duration is
+   still unknown (indeterminate bar). Resolves true when the audio is ready
+   to play (buffered ~100% / canplaythrough), false on error or 15s timeout.
+   Never calls play() (autoplay policy): the caller plays after resolve(true).
+   One shared Audio element = one download at a time; starting a new one
+   cancels the previous (token guard). */
+let adhanReady = null, adhanReadyId = null, adhanDlToken = 0;
+function downloadAdhan(id, onProgress) {
   const a = adhanById(id);
   if (!a || a.chime || a.id === 'local' || ADH.id) return Promise.resolve(false);
   if (adhanReadyId === a.id && adhanReady) return adhanReady;
   adhanReadyId = a.id;
+  const myToken = ++adhanDlToken;
   adhanAudio.preload = 'auto';
   adhanAudio.src = new URL(a.urls[0], document.baseURI).href;
   try { adhanAudio.load(); } catch { /* ignore */ }
-  adhanReady = Promise.race([
-    new Promise(res => {
-      const ok = () => res(true);
-      const bad = () => res(false);
-      adhanAudio.addEventListener('canplaythrough', ok, { once: true });
-      adhanAudio.addEventListener('error', bad, { once: true });
-    }),
-    new Promise(res => setTimeout(() => res(false), 10000))
-  ]);
+  const emit = pct => {
+    if (myToken !== adhanDlToken) return;
+    ADH.dlId = a.id; ADH.pct = pct;
+    if (onProgress) onProgress(pct);
+    adhanEvent();
+  };
+  adhanReady = new Promise(res => {
+    let done = false;
+    const finish = ok => {
+      if (done || myToken !== adhanDlToken) return;
+      done = true;
+      adhanAudio.removeEventListener('progress', onProg);
+      adhanAudio.removeEventListener('loadedmetadata', onProg);
+      adhanAudio.removeEventListener('canplaythrough', onReady);
+      adhanAudio.removeEventListener('error', onErr);
+      clearTimeout(timer);
+      if (ok) emit(100); else { ADH.dlId = null; ADH.pct = -1; adhanEvent(); }
+      res(ok);
+    };
+    const onProg = () => {
+      const d = adhanAudio.duration;
+      if (!d || !isFinite(d) || !adhanAudio.buffered.length) { emit(-1); return; }
+      const pct = Math.min(100, Math.round(adhanAudio.buffered.end(adhanAudio.buffered.length - 1) / d * 100));
+      emit(pct);
+      if (pct >= 99) finish(true);
+    };
+    const onReady = () => {
+      const d = adhanAudio.duration;
+      if (d && isFinite(d) && adhanAudio.buffered.length && adhanAudio.buffered.end(adhanAudio.buffered.length - 1) / d >= 0.9) finish(true);
+      else onProg();
+    };
+    const onErr = () => finish(false);
+    const timer = setTimeout(() => finish(false), 15000);
+    adhanAudio.addEventListener('progress', onProg);
+    adhanAudio.addEventListener('loadedmetadata', onProg);
+    adhanAudio.addEventListener('canplaythrough', onReady);
+    adhanAudio.addEventListener('error', onErr);
+    onProg();
+  });
   return adhanReady;
 }
-const ADH = { id: null, loading: false, preview: false };
+/* Silent preload (selection / prayer-time): same download, no UI callback. */
+function preloadAdhan(id) { return downloadAdhan(id); }
+
+const ADH = { id: null, loading: false, preview: false, dlId: null, pct: -1 };
 const adhanEvent = () => window.dispatchEvent(new Event('adhanchange'));
 let adhanTimer = null;
 let lastFired = 0;
@@ -823,6 +869,15 @@ const P = { s: 0, a: 0, playing: false, bismPending: false, autoStart: null };
 const ayahUrl = (s, a) => `https://everyayah.com/data/${S.reciter}/${pad(s, 3)}${pad(a, 3)}.mp3`;
 const bmKey = (s, a) => `${s}:${a}`;
 const isBm = (s, a) => (store.get('bookmarks', [])).includes(bmKey(s, a));
+/* Favorite surahs (separate from ayah bookmarks). Stored as an array of surah numbers under noor:favSurahs. */
+const isFavSurah = id => (store.get('favSurahs', [])).includes(id);
+function toggleFavSurah(id) {
+  const list = store.get('favSurahs', []);
+  const i = list.indexOf(id);
+  if (i >= 0) list.splice(i, 1); else list.push(id);
+  store.set('favSurahs', list);
+  return i < 0;
+}
 
 let READER = null;      // set by the page view while it is open
 function showPlayer() {
@@ -933,6 +988,7 @@ $('#pl-bm').onclick = () => {
   const el = $(`.sheet .ay[data-s="${P.s}"][data-a="${P.a}"]`);
   if (el) el.classList.toggle('bm', i < 0);
 };
+$('#pl-info').onclick = () => { if (P.s) openWordSheet(P.s, P.a, 0); };
 $('#pl-copy').onclick = async () => {
   const s = QURAN[P.s - 1];
   const txt = `${s.v[P.a - 1]} ﴿${AR(P.a)}﴾\n[${surahName(s)} – الآية ${AR(P.a)}]`;
@@ -951,6 +1007,7 @@ async function viewQuran(root) {
       <div class="seg" role="tablist" aria-label="تقسيم المصحف">
         <button role="tab" id="seg-surah" type="button">السور</button>
         <button role="tab" id="seg-juz" type="button">الأجزاء</button>
+        <button role="tab" id="seg-fav" type="button">المفضلة</button>
       </div>
     </div>
     <div class="stack">
@@ -961,7 +1018,7 @@ async function viewQuran(root) {
   const surahItem = s => `<li><a href="#/surah/${s.id}">
       <div class="s-num"><span>${AR(s.id)}</span></div>
       <div class="s-grow"><div class="s-name">${s.n}</div><div class="s-meta">${s.t}</div></div>
-      <div class="s-meta">${s.ty === 1 ? 'مكية' : 'مدنية'}، ${AR(s.v.length)} آية</div></a></li>`;
+      <div class="s-meta">${s.ty === 1 ? 'مكية' : 'مدنية'}، ${AR(s.v.length)} آية</div></a><button class="fav-btn${isFavSurah(s.id) ? ' on' : ''}" type="button" data-fav="${s.id}" aria-label="تفضيل سورة ${s.n}" aria-pressed="${isFavSurah(s.id)}">${isFavSurah(s.id) ? '★' : '☆'}</button></li>`;
 
   function renderDefault() {
     let html = '';
@@ -987,8 +1044,18 @@ async function viewQuran(root) {
     q.forEach(s => s.v.forEach((t, i) => AYAH_INDEX.push({ s: s.id, a: i + 1, n: norm(t).replace(/ا/g, '') })));
   }
 
+  function renderFav() {
+    const favs = store.get('favSurahs', []).map(id => q[id - 1]).filter(Boolean);
+    const term = $('#q').value;
+    const list = term ? favs.filter(s => norm(s.n).includes(norm(term)) || String(s.id) === norm(term)) : favs;
+    res.innerHTML = list.length
+      ? `<ul class="surah-list">${list.map(surahItem).join('')}</ul>`
+      : '<p class="muted">لا سور مفضلة بعد — اضغط ☆ بجانب أي سورة لإضافتها هنا.</p>';
+  }
+
   function search(term) {
     const t = norm(term).toLowerCase().replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+    if (seg === 'fav') { renderFav(); return; }
     if (!t) { renderDefault(); return; }
     const asNum = /^\d+$/.test(t) ? +t : 0;
     const hits = q.filter(s => String(s.id) === t || (asNum && asNum === s.id) || norm(s.n).includes(t) || s.t.toLowerCase().includes(t));
@@ -1023,11 +1090,21 @@ async function viewQuran(root) {
   function paintSeg() {
     $('#seg-surah').setAttribute('aria-selected', seg === 'surah');
     $('#seg-juz').setAttribute('aria-selected', seg === 'juz');
-    $('#sbar').hidden = seg !== 'surah';
-    if (seg === 'juz') renderJuz(); else search($('#q').value);
+    $('#seg-fav').setAttribute('aria-selected', seg === 'fav');
+    $('#sbar').hidden = seg === 'juz';
+    if (seg === 'juz') renderJuz(); else if (seg === 'fav') renderFav(); else search($('#q').value);
   }
   $('#seg-surah').onclick = () => { seg = 'surah'; store.set('qseg', seg); paintSeg(); };
   $('#seg-juz').onclick = () => { seg = 'juz'; store.set('qseg', seg); paintSeg(); window.scrollTo(0, 0); };
+  $('#seg-fav').onclick = () => { seg = 'fav'; store.set('qseg', seg); paintSeg(); window.scrollTo(0, 0); };
+  res.addEventListener('click', e => {
+    const btn = e.target.closest('.fav-btn');
+    if (!btn) return;
+    e.preventDefault(); e.stopPropagation();
+    const on = toggleFavSurah(+btn.dataset.fav);
+    toast(on ? 'أُضيفت إلى المفضلة' : 'أُزيلت من المفضلة');
+    paintSeg();
+  });
 
   let tm;
   $('#q').addEventListener('input', e => { clearTimeout(tm); tm = setTimeout(() => search(e.target.value), 150); });
@@ -1056,7 +1133,7 @@ async function viewPage(root, p, focus) {
           <div class="rt-title"><strong id="rt-sura"></strong><span id="rt-juz" class="muted"></span></div>
           <button id="rt-next" class="rt-nav" type="button" aria-label="السورة التالية"></button>
         </div>
-        <div class="row"><button id="fs-" aria-label="تصغير الخط">أ-</button><button id="fs+" aria-label="تكبير الخط">أ+</button></div>
+        <div class="row"><button id="rt-fav" type="button" aria-label="تفضيل السورة">☆</button><button id="fs-" aria-label="تصغير الخط">أ-</button><button id="fs+" aria-label="تكبير الخط">أ+</button></div>
       </div>
       <input id="pg-range" type="range" min="1" max="604" step="1" dir="rtl" aria-label="الانتقال إلى صفحة">
     </div>
@@ -1083,7 +1160,8 @@ async function viewPage(root, p, focus) {
         chunks.push(`<div class="sura-banner" data-sura="${sn}">${surahName(sr)}</div>`);
         if (sn !== 1 && sn !== 9) chunks.push(`<div class="bism">${BISM}</div>`);
       }
-      flow += `<span class="ay${bms.includes(bmKey(sn, an)) ? ' bm' : ''}" data-s="${sn}" data-a="${an}">${sr.v[an - 1]} <span class="mk">﴿${AR(an)}﴾</span></span> `;
+      const words = sr.v[an - 1].split(' ').map((w, i) => `<span class="w" data-w="${i}">${w}</span>`).join(' ');
+      flow += `<span class="ay${bms.includes(bmKey(sn, an)) ? ' bm' : ''}" data-s="${sn}" data-a="${an}">${words} <span class="mk">﴿${AR(an)}﴾</span></span> `;
     }
     if (flow) chunks.push(`<p class="flow">${flow}</p>`);
     const [fs] = ayahAt(a0);
@@ -1150,6 +1228,8 @@ async function viewPage(root, p, focus) {
     const a0 = PAGES.p[pn - 1];
     $('#rt-sura').textContent = surahName(q[ayahAt(a0)[0] - 1]);
     $('#rt-juz').textContent = 'الجزء ' + AR(juzOfId(a0)) + '، صفحة ' + AR(pn);
+    const favBtn = $('#rt-fav');
+    if (favBtn) { const sn0 = ayahAt(a0)[0]; favBtn.textContent = isFavSurah(sn0) ? '★' : '☆'; favBtn.classList.toggle('on', isFavSurah(sn0)); }
     range.value = pn;
     clearTimeout(commitTimer);
     commitTimer = setTimeout(() => {
@@ -1201,8 +1281,27 @@ async function viewPage(root, p, focus) {
     const ay = e.target.closest('.ay');
     if (ay) selectAyah(+ay.dataset.s, +ay.dataset.a);
   });
+  /* Long-press (~600ms) on a word opens its explanation sheet; a plain tap
+     still selects/plays the ayah as before. */
+  let lpTimer = null, lpFired = false, lpStart = null;
+  list.addEventListener('pointerdown', e => {
+    const w = e.target.closest('.w');
+    if (!w) return;
+    lpFired = false; lpStart = { x: e.clientX, y: e.clientY };
+    const ay = w.closest('.ay');
+    lpTimer = setTimeout(() => {
+      lpFired = true;
+      openWordSheet(+ay.dataset.s, +ay.dataset.a, +w.dataset.w);
+    }, 600);
+  });
+  list.addEventListener('pointermove', e => {
+    if (lpTimer && lpStart && Math.hypot(e.clientX - lpStart.x, e.clientY - lpStart.y) > 12) { clearTimeout(lpTimer); lpTimer = null; }
+  });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => list.addEventListener(ev, () => { clearTimeout(lpTimer); lpTimer = null; }));
+  list.addEventListener('click', e => { if (lpFired) { lpFired = false; e.stopPropagation(); } }, true);
   const curSurah = () => { const [sn, an] = ayahAt(PAGES.p[cur - 1]); return { sn, an }; };
   $('#rt-prev').onclick = () => { const { sn, an } = curSurah(); const t = an > 1 ? sn : sn - 1; if (t >= 1) location.hash = '#/surah/' + t; };
+  $('#rt-fav').onclick = () => { const { sn } = curSurah(); const on = toggleFavSurah(sn); const b = $('#rt-fav'); b.textContent = on ? '★' : '☆'; b.classList.toggle('on', on); toast(on ? 'أُضيفت السورة إلى المفضلة' : 'أُزيلت السورة من المفضلة'); };
   $('#rt-next').onclick = () => { const { sn } = curSurah(); if (sn < 114) location.hash = '#/surah/' + (sn + 1); };
   range.addEventListener('input', () => { $('#rt-juz').textContent = 'صفحة ' + AR(range.value); });
   range.addEventListener('change', () => jump(+range.value));
@@ -2094,6 +2193,124 @@ function closeDialog() {
   paintAppbar();
 }
 function dlgKey(e) { if (e.key === 'Escape') closeDialog(); }
+/* =====================================================================
+   Word / ayah explanation + tajweed
+   Sources (fetched on demand, cached per surah/chapter/ayah in localStorage):
+   - Tafsir (whole ayah, Arabic): AlQuran Cloud, ar.muyassar
+   - Tajweed highlighting: Quran.com uthmani_tajweed (tagged <tajweed> spans)
+   - Word gloss: Quran.com words=true (transliteration + English translation;
+     no verified Arabic word-by-word gloss exists, so the English gloss is
+     labelled as such). Nothing is invented: a failed fetch shows an offline
+     message instead of made-up text.
+   ===================================================================== */
+const TAJWEED_NAMES = {
+  ham_wasl: 'همزة وصل', laam_shamsiyah: 'لام شمسية', madda_normal: 'مد طبيعي',
+  madda_permissible: 'مد جائز', madda_necessary: 'مد لازم', madda_obligatory: 'مد واجب',
+  ghunnah: 'غُنّة', ikhfa: 'إخفاء', ikhfa_shafawi: 'إخفاء شفوي',
+  idgham_with_ghunnah: 'إدغام بغُنّة', idgham_without_ghunnah: 'إدغام بغير غُنّة',
+  idgham_shafawi: 'إدغام شفوي', iqlab: 'إقلاب', qalqalah: 'قلقلة'
+};
+const TAJWEED_DESC = {
+  ham_wasl: 'همزة تُنطق عند البدء وتسقط عند الوصل.',
+  laam_shamsiyah: 'لام (ال) لا تُنطق وتُدغم في الحرف الشمسي بعدها.',
+  madda_normal: 'مد طبيعي بمقدار حركتين.',
+  madda_permissible: 'مد جائز منفصل بمقدار ٢ أو ٤ أو ٥ حركات.',
+  madda_necessary: 'مد لازم بمقدار ٦ حركات.',
+  madda_obligatory: 'مد واجب متصل بمقدار ٤ أو ٥ حركات.',
+  ghunnah: 'غُنّة بمقدار حركتين.',
+  ikhfa: 'إخفاء النون الساكنة أو التنوين مع غُنّة.',
+  ikhfa_shafawi: 'إخفاء الميم الساكنة مع غُنّة.',
+  idgham_with_ghunnah: 'إدغام النون الساكنة أو التنوين بغُنّة.',
+  idgham_without_ghunnah: 'إدغام النون الساكنة أو التنوين بغير غُنّة.',
+  idgham_shafawi: 'إدغام الميم الساكنة في مثلها.',
+  iqlab: 'قلب النون الساكنة أو التنوين ميمًا مع غُنّة.',
+  qalqalah: 'قلقلة الحرف الساكن من حروف (قطب جد).'
+};
+function sanitizeTajweed(html) {
+  return String(html || '')
+    .replace(/<span class="end">.*?<\/span>/g, '')
+    .replace(/<\/?(?!tajweed\b)[a-z][^>]*>/gi, '')
+    .replace(/<tajweed class="([^"]*)">/g, (m, c) => {
+      const cls = c.split(/\s+/).filter(x => TAJWEED_NAMES[x]).join(' ');
+      return cls ? `<tajweed class="${cls}">` : '<tajweed>';
+    });
+}
+async function fetchJSON(url) {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+async function getTafsirSurah(n) {
+  const key = 'tafsir:' + n;
+  const cached = store.get(key, null);
+  if (cached) return cached;
+  const d = await fetchJSON(`https://api.alquran.cloud/v1/surah/${n}/ar.muyassar`);
+  const ayahs = d?.data?.ayahs || null;
+  if (ayahs) { try { store.set(key, ayahs); } catch { /* storage full */ } }
+  return ayahs;
+}
+async function getTajweedChapter(n) {
+  const key = 'tajweed:' + n;
+  const cached = store.get(key, null);
+  if (cached) return cached;
+  const d = await fetchJSON(`https://api.quran.com/api/v4/quran/verses/uthmani_tajweed?chapter_number=${n}`);
+  const verses = d?.verses || null;
+  if (verses) { try { store.set(key, verses); } catch { /* storage full */ } }
+  return verses;
+}
+async function getWordGloss(s, a) {
+  const key = `words:${s}:${a}`;
+  const cached = store.get(key, null);
+  if (cached) return cached;
+  const d = await fetchJSON(`https://api.quran.com/api/v4/verses/by_key/${s}:${a}?words=true`);
+  const words = (d?.verse?.words || []).filter(w => w.char_type_name === 'word');
+  if (words.length) { try { store.set(key, words); } catch { /* storage full */ } }
+  return words;
+}
+async function openWordSheet(s, a, wi) {
+  const q = await loadQuran();
+  const sr = q[s - 1];
+  if (!sr) return;
+  const ayahText = sr.v[a - 1];
+  const words = ayahText.split(' ');
+  const idx = Math.min(Math.max(wi || 0, 0), words.length - 1);
+  const word = words[idx];
+  openDialog(word, `
+    <p class="muted" style="margin:0">${surahName(sr)}، الآية ${AR(a)} — الكلمة ${AR(idx + 1)} من ${AR(words.length)}</p>
+    <section class="set-card"><h2 class="pv-h">الكلمة</h2><div id="w-word"><p class="muted">جارٍ التحميل…</p></div></section>
+    <section class="set-card"><h2 class="pv-h">الآية</h2><p class="ay-text" style="font-family:var(--quran);font-size:22px;line-height:2;margin:0">${ayahText} ﴿${AR(a)}﴾</p></section>
+    <section class="set-card"><h2 class="pv-h">أحكام التجويد في الآية</h2><div id="w-tajweed"><p class="muted">جارٍ التحميل…</p></div></section>
+    <section class="set-card"><h2 class="pv-h">تفسير الآية (الميسّر)</h2><div id="w-tafsir"><p class="muted">جارٍ التحميل…</p></div></section>
+    <p class="muted" style="font-size:12.5px;margin:0">شرح الكلمة بالإنجليزية من Quran.com لعدم توفر شرح عربي موثوق لكل كلمة، والتفسير من «التفسير الميسّر» عبر AlQuran Cloud.</p>`);
+  const $id = id => document.getElementById(id);
+  // Word gloss
+  getWordGloss(s, a).then(ws => {
+    const el = $id('w-word'); if (!el) return;
+    const w = ws[idx];
+    el.innerHTML = w
+      ? `<p style="font-family:var(--quran);font-size:26px;margin:0 0 6px">${word}</p>
+         <p style="margin:0">النطق: <b dir="ltr">${w.transliteration?.text || '—'}</b></p>
+         <p style="margin:6px 0 0">المعنى بالإنجليزية: <b dir="ltr">${w.translation?.text || '—'}</b></p>`
+      : '<p class="muted">لا يوجد شرح متوفر لهذه الكلمة.</p>';
+  }).catch(() => { const el = $id('w-word'); if (el) el.innerHTML = '<p class="muted">تعذّر تحميل شرح الكلمة دون اتصال بالإنترنت.</p>'; });
+  // Tajweed
+  getTajweedChapter(s).then(vs => {
+    const el = $id('w-tajweed'); if (!el) return;
+    const v = (vs || []).find(x => x.verse_key === `${s}:${a}`);
+    if (!v) { el.innerHTML = '<p class="muted">لا توجد بيانات تجويد لهذه الآية.</p>'; return; }
+    const html = sanitizeTajweed(v.text_uthmani_tajweed);
+    const classes = [...new Set([...html.matchAll(/class="([^"]+)"/g)].flatMap(m => m[1].split(/\s+/)))].filter(c => TAJWEED_NAMES[c]);
+    el.innerHTML = `<p style="font-family:var(--quran);font-size:22px;line-height:2.1;margin:0 0 10px">${html}</p>` +
+      (classes.length ? classes.map(c => `<p style="margin:6px 0"><b>${TAJWEED_NAMES[c]}</b> — ${TAJWEED_DESC[c] || ''}</p>`).join('') : '<p class="muted">لا أحكام تجويد مميزة في هذه الآية.</p>');
+  }).catch(() => { const el = $id('w-tajweed'); if (el) el.innerHTML = '<p class="muted">تعذّر تحميل أحكام التجويد دون اتصال بالإنترنت. جرّب بعد الاتصال، وستُحفظ للسور التي زرتها.</p>'; });
+  // Tafsir
+  getTafsirSurah(s).then(ayahs => {
+    const el = $id('w-tafsir'); if (!el) return;
+    const t = (ayahs || []).find(x => x.numberInSurah === a);
+    el.innerHTML = t ? `<p style="margin:0;line-height:2">${t.text}</p>` : '<p class="muted">لا يوجد تفسير متوفر لهذه الآية.</p>';
+  }).catch(() => { const el = $id('w-tafsir'); if (el) el.innerHTML = '<p class="muted">تعذّر تحميل التفسير دون اتصال بالإنترنت. جرّب بعد الاتصال، وسيُحفظ للسور التي زرتها.</p>'; });
+}
+
 function openDialog(title, html, mount) {
   closeDialog();
   const d = document.createElement('div');
@@ -2307,8 +2524,12 @@ function viewAdhans(root) {
     <div><h1>اختيار الأذان</h1><p class="muted" style="margin:6px 0 0">جرّب كل أذان قبل أن تختاره. المختار هو الذي يُشغَّل وقت الصلاة. أذانا الفجر لهما زر «للفجر» ويُشغَّلان في صلاة الفجر فقط.</p></div>
     <div class="adhan-list">${ADHANS.map(a => `
       <div class="adhan-item" data-id="${a.id}">
-        <button class="adhan-play" type="button" aria-label="تجربة ${a.name}"><span class="ic">▶</span></button>
+        <div class="adhan-play-wrap">
+          <button class="adhan-play" type="button" aria-label="تجربة ${a.name}"><span class="ic">▶</span></button>
+          <div class="adhan-prog" hidden><i></i></div>
+        </div>
         <div class="adhan-info"><strong>${a.name}</strong><small>${a.note || ''}</small></div>
+        <button class="adhan-dl" type="button" aria-label="تحميل ${a.name}">⬇</button>
         <button class="adhan-sel" type="button"></button>
       </div>`).join('')}</div>
     <p class="muted" style="font-size:12.5px;margin:0">التسجيلات تُبَثّ من موقع AlAdhan.com (Islamic Network) وتحتاج اتصالًا بالإنترنت. إذا تعذّر تحميل أذان يظهر عليه «تعذّر التحميل»، وتُشغَّل نغمة التنبيه القصيرة. حقوق التسجيلات لمؤذّنيها.</p>
@@ -2324,12 +2545,32 @@ function viewAdhans(root) {
     $('.adhan-sel', el).disabled = loading;
     $('.ic', el).textContent = on ? (ADH.loading ? '…' : '■') : '▶';
     $('small', el).textContent = BAD_ADHAN.has(id) ? 'تعذّر التحميل، تحقق من الاتصال' : (loading ? 'جارٍ تحميل الأذان…' : (a.note || ''));
+    const dl = $('.adhan-dl', el);
+    dl.hidden = !!(a.chime || a.id === 'local');
+    const downloading = ADH.dlId === id && !loading && ADH.pct < 100;
+    dl.disabled = downloading;
+    dl.textContent = downloading ? '↻' : '⬇';
+    const prog = $('.adhan-prog', el), bar = prog.querySelector('i');
+    if (downloading) {
+      prog.hidden = false;
+      prog.classList.toggle('indet', ADH.pct < 0);
+      bar.style.width = ADH.pct >= 0 ? ADH.pct + '%' : '';
+      if (ADH.pct >= 0) $('small', el).textContent = 'جارٍ التحميل ' + ADH.pct + '٪';
+    } else {
+      prog.hidden = true;
+      bar.style.width = '';
+    }
     $('.adhan-sel', el).textContent = a.fajr ? (S.fajrAdhan === id ? '✓ للفجر' : 'للفجر') : (sel ? '✓ المختار' : 'اختيار');
   });
-  root.addEventListener('click', e => {
+  root.addEventListener('click', async e => {
     const item = e.target.closest('.adhan-item');
     if (!item) return;
     const id = item.dataset.id, a = adhanById(id);
+    if (e.target.closest('.adhan-dl')) {
+      const ok = await downloadAdhan(id);
+      if (ok) playAdhan('تجربة: ' + a.name, id, true);
+      return;
+    }
     if (e.target.closest('.adhan-play')) {
       if (ADH.id === id) stopAdhan(); else playAdhan('تجربة: ' + a.name, id, true);
     } else if (e.target.closest('.adhan-sel')) {
@@ -2458,7 +2699,7 @@ function viewPrivacy(root) {
     ${sec('ما الذي يُحفظ على جهازك', '<p>تُحفظ في تخزين المتصفح المحلي على جهازك فقط: إعداداتك (الثيم، القارئ، الأذان، طريقة الحساب)، المدينة أو الموقع الذي اخترته، العلامات في المصحف وآخر موضع قراءة، وتقدّم التسبيح والأذكار. لا يُرسَل شيء من هذا إلى أي خادم تابع للتطبيق.</p>')}
     ${sec('الموقع', '<p>إذا سمحت للتطبيق بالموقع فإنه يُستخدم داخل جهازك لحساب مواقيت الصلاة، ولا يُرسَل إلى أي جهة. يمكنك بدلًا من ذلك اختيار مدينة يدويًا.</p>')}
     ${sec('الإشعارات', '<p>تُستخدم لتنبيهك وقت الصلاة، وتُدار محليًا على جهازك. يمكنك إيقافها من التطبيق أو من إعدادات المتصفح.</p>')}
-    ${sec('خدمات خارجية', '<p>عند تشغيل التلاوة أو الأذان أو عرض صورة الحرم يطلب جهازك الملفات مباشرة من: <b>everyayah.com</b> و<b>cdn.mp3quran.net</b> و<b>cdn.aladhan.com</b> و<b>archive.org</b> و<b>commons.wikimedia.org</b>. هذه المواقع قد ترى عنوان الـIP ونوع المتصفح كأي طلب ويب عادي، وتخضع لسياساتها الخاصة. لا نشارك معها أي بيانات عنك.</p>')}
+    ${sec('خدمات خارجية', '<p>عند تشغيل التلاوة أو الأذان أو عرض صورة الحرم يطلب جهازك الملفات مباشرة من: <b>everyayah.com</b> و<b>cdn.mp3quran.net</b> و<b>cdn.aladhan.com</b> و<b>archive.org</b> و<b>commons.wikimedia.org</b> و<b>api.alquran.cloud</b> و<b>api.quran.com</b>. هذه المواقع قد ترى عنوان الـIP ونوع المتصفح كأي طلب ويب عادي، وتخضع لسياساتها الخاصة. لا نشارك معها أي بيانات عنك.</p>')}
     ${sec('تسجيل الدخول بحساب Google (اختياري)', '<p>عند تفعيله نقرأ اسمك وبريدك وصورتك لنعرضها في صفحة ملفي فقط، وتبقى محفوظة على جهازك ولا نرسلها لأي خادم. «تسجيل الخروج» يحذفها من جهازك. عملية الدخول نفسها تجري عند Google وفق سياستها.</p>')}
     ${sec('حذف بياناتك', '<p>اضغط «تسجيل الخروج» لحذف بيانات الحساب، أو امسح بيانات الموقع من إعدادات المتصفح لحذف كل ما حُفظ في التطبيق.</p>')}
     ${sec('الأطفال', '<p>لا نجمع بيانات عن أي شخص، بمن فيهم الأطفال.</p>')}
