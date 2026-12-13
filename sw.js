@@ -1,12 +1,14 @@
-const VERSION = 'noor-v18';
+const VERSION = 'noor-v19';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'css/fonts.css', 'js/app.js', 'js/scene.js', 'js/lib/adhan.umd.min.js',
   'fonts/amiri-quran-arabic-400-normal.woff2', 'fonts/amiri-quran-latin-400-normal.woff2',
-  'data/quran.json', 'data/pages.json', 'data/adhkar.json', 'manifest.webmanifest', 'icons/icon.svg', 'assets/img/eagle-gold.svg', 'assets/img/eagle-green.svg', 'icons/icon-192.png', 'icons/icon-512.png'
+  'data/pages.json', 'manifest.webmanifest', 'icons/icon.svg', 'assets/img/eagle-gold.svg', 'assets/img/eagle-green.svg', 'icons/icon-192.png', 'icons/icon-512.png'
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  /* one failed file must not fail the whole install; big data files
+     (quran.json, adhkar.json) are cached on first use instead */
+  e.waitUntil(caches.open(VERSION).then(c => Promise.allSettled(SHELL.map(u => c.add(new Request(u, { cache: 'reload' }))))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -20,16 +22,6 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-
-  // fonts: stale-while-revalidate
-  if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
-    e.respondWith(caches.open(VERSION).then(async c => {
-      const hit = await c.match(req);
-      const net = fetch(req).then(r => { if (r.ok || r.type === 'opaque') c.put(req, r.clone()); return r; }).catch(() => hit);
-      return hit || net;
-    }));
-    return;
-  }
 
   // app files: code is network-first (updates show immediately), big static data is cache-first
   if (url.origin === location.origin) {
@@ -54,6 +46,25 @@ self.addEventListener('fetch', e => {
       const hit = await c.match(req);
       const net = fetch(req).then(r => { if (r.ok || r.type === 'opaque') c.put(req, r.clone()); return r; }).catch(() => hit);
       return hit || net;
+    }));
+    return;
+  }
+
+  // landmark photos (Wikimedia): cache-first, capped at ~12 images (oldest first)
+  if ((url.hostname === 'upload.wikimedia.org' || url.hostname === 'thumb.wikimedia.org' || url.hostname === 'commons.wikimedia.org') && req.destination === 'image') {
+    e.respondWith(caches.open(VERSION).then(async c => {
+      const hit = await c.match(req);
+      if (hit) return hit;
+      try {
+        const r = await fetch(req);
+        if (r.ok || r.type === 'opaque') {
+          await c.put(req, r.clone());
+          const keys = await c.keys();
+          const imgs = keys.filter(k => { const u = new URL(k.url); return u.hostname === 'upload.wikimedia.org' || u.hostname === 'thumb.wikimedia.org' || u.hostname === 'commons.wikimedia.org'; });
+          for (const k of imgs.slice(0, Math.max(0, imgs.length - 12))) await c.delete(k);
+        }
+        return r;
+      } catch { return hit || Response.error(); }
     }));
     return;
   }

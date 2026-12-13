@@ -310,8 +310,8 @@ function calc(date) {
 }
 
 /** Next prayer (incl. sunrise). Rolls over to tomorrow's fajr after isha. */
-function nextPrayer(now = nowD()) {
-  const T = calc(now);
+function nextPrayer(now = nowD(), T0) {
+  const T = T0 || calc(now);
   for (const p of PRAYERS) if (T[p.k] > now) return { ...p, at: T[p.k], today: true, T };
   const T2 = calc(addDays(now, 1));
   return { ...PRAYERS[0], at: T2.fajr, today: false, T };
@@ -734,6 +734,8 @@ async function viewToday(root) {
   <section class="hero" id="hero">
     <div class="scene" id="scene"></div>
     <div class="hero-photo" id="hero-photo"></div>
+    <div class="hero-photo" id="hero-photo2"></div>
+    <div class="hero-meta" id="hero-meta" hidden><div class="hero-cap"><span id="hero-cap-name"></span><span aria-hidden="true">·</span><span id="hero-cap-phase"></span></div><div class="hero-credit" id="hero-credit"></div></div>
     <div class="hero-info">
       <div class="hero-date"><b>${hijri}</b> · ${greg}</div>
       <div class="hero-lbl" id="nx-lbl"></div>
@@ -776,12 +778,8 @@ async function viewToday(root) {
     if (S.adhan[k]) { await askNotifications(); toast('سيعمل الأذان في وقته عندما يكون التطبيق مفتوحًا'); }
   });
 
-  // real photo of the Haram (own file first, then Wikimedia Commons); the drawn scene stays underneath as fallback
   const heroEl = $('#hero');
-  if (S.heroMode === 'photo') {
-    if (HERO_OK) applyHeroPhoto(heroEl, HERO_OK);
-    else tryPhotos(HERO_PHOTOS, url => { if (url) { HERO_OK = url; if (heroEl.isConnected) applyHeroPhoto(heroEl, url); } });
-  }
+  const stopHero = S.heroMode === 'photo' ? startHeroRotation(heroEl) : null;
 
   const strip = $('#cal-strip');
   requestAnimationFrame(() => {
@@ -790,30 +788,38 @@ async function viewToday(root) {
   });
 
   const startKey = dayKey(now0);
-  let lastMinute = -1;
+  let lastMinute = -1, cachedT = null, cachedNx = null;
   function paint(now) {
-    const T = calc(now), nx = nextPrayer(now);
-    if (!$('#hero').classList.contains('has-photo')) $('#scene').innerHTML = HaramScene.render(HaramScene.skyState(sceneInput(now)));
+    /* prayer times are computed once a minute; the 1s tick reuses them */
+    cachedT = calc(now); cachedNx = nextPrayer(now, cachedT);
+    const T = cachedT, nx = cachedNx;
+    if (!$('#hero').classList.contains('has-photo')) {
+      /* the drawn scene only changes visibly when the sky phase changes */
+      const st = HaramScene.skyState(sceneInput(now));
+      const sceneEl = $('#scene');
+      if (sceneEl.dataset.phase !== st.phase) { sceneEl.innerHTML = HaramScene.render(st); sceneEl.dataset.phase = st.phase; }
+    }
     $('#p-list').innerHTML = rowsHTML(now, T, nx);
     const curP = [...PRAYERS].reverse().find(p => T[p.k] <= now);
     $('#cur-phase').textContent = !curP ? 'قبل الفجر' : curP.k === 'sunrise' ? 'بعد الشروق' : 'وقت ' + curP.n;
     applyPhase();
+    if (updateHeroCap) updateHeroCap();
   }
   function tick() {
     const now = nowD();
     if (dayKey(now) !== startKey) { route(); return; }
-    const nx = nextPrayer(now);
+    const minute = Math.floor(+now / 60000);
+    if (minute !== lastMinute || !cachedNx) { lastMinute = minute; paint(now); }
+    const nx = cachedNx;
     const s = Math.max(0, Math.floor((nx.at - now) / 1000));
     $('#nx-lbl').textContent = nx.k === 'sunrise' ? 'متبقي على الشروق' : `متبقي على صلاة ${nx.n}`;
     $('#nx-name').textContent = nx.n + (nx.today ? '' : ' (غدًا)');
     $('#nx-clock').textContent = `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}`;
     $('#nx-at').innerHTML = 'الساعة ' + fmtTimeHtml(nx.at);
-    const minute = Math.floor(+now / 60000);
-    if (minute !== lastMinute) { lastMinute = minute; paint(now); }
   }
   tick();
   const iv = setInterval(tick, 1000);
-  return () => { clearInterval(iv); root.classList.remove('home'); };
+  return () => { clearInterval(iv); if (stopHero) stopHero(); root.classList.remove('home'); };
 }
 
 function useMyLocation(done) {
@@ -1143,8 +1149,7 @@ async function viewPage(root, p, focus) {
 
   setIcons({ '#rt-prev': IC.prevSurah, '#rt-next': IC.nextSurah });
   const list = $('#pages'), sentTop = $('#sent-top'), sentBot = $('#sent-bot'), range = $('#pg-range'), bar = $('.reader-bar');
-  let first = 0, last = 0, cur = 0, ticking = false, moved = false, persistT = 0;
-  const MAXP = 24;
+  let first = 0, last = 0, cur = 0, ticking = false, moved = false;
   const barH = () => bar.offsetHeight;
 
   function pageHTML(pn) {
@@ -1338,7 +1343,6 @@ async function viewPage(root, p, focus) {
   return () => {
     READER = null;
     root.classList.remove('reader');
-    clearTimeout(persistT);
     window.removeEventListener('scroll', onScroll);
   };
 }
@@ -2156,28 +2160,103 @@ function viewSettings(root) {
 }
 
 /* ---------- hero photo ---------- */
-const HERO_PHOTOS = [
-  'assets/img/hero.jpg',
-  'https://commons.wikimedia.org/wiki/Special:FilePath/Mosqu%C3%A9e_Masjid_el_Haram_%C3%A0_la_Mecque.jpg?width=1280',
-  'https://commons.wikimedia.org/wiki/Special:FilePath/Al-Haram_mosque_-_Flickr_-_Al_Jazeera_English.jpg?width=1280'
+/* ---------- hero photos: real landmarks, rotating every 3s ----------
+   One real photo per landmark (Wikimedia Commons, credits in About).
+   The photo itself does not change with the time of day — instead the CSS
+   tint on .hero-photo (data-phase) warms it at Maghrib, darkens it at
+   Isha, and so on. The drawn Haram scene stays underneath as the
+   offline fallback. */
+const HERO_LANDMARKS = [
+  { id: 'makkah', name: 'مكة المكرمة', place: 'المسجد الحرام', url: 'https://commons.wikimedia.org/wiki/Special:FilePath/Mosqu%C3%A9e_Masjid_el_Haram_%C3%A0_la_Mecque.jpg?width=1280', credit: 'Tab59 — ملكية عامة' },
+  { id: 'idlib', name: 'إدلب', place: 'برج الساعة', url: 'https://commons.wikimedia.org/wiki/Special:FilePath/Idlib%20collage.png?width=640', credit: 'Wikimedia Commons — CC BY 3.0' },
+  { id: 'sword', name: 'دمشق', place: 'السيف الدمشقي', url: 'https://commons.wikimedia.org/wiki/Special:FilePath/%D8%A7%D9%84%D8%B3%D9%8A%D9%81%20%D8%A7%D9%84%D8%AF%D9%85%D8%B4%D9%82%D9%8A.jpg?width=1280', credit: 'حماده سميسم — CC BY-SA 4.0' },
+  { id: 'homs', name: 'حمص', place: 'برج الساعة', url: 'https://commons.wikimedia.org/wiki/Special:FilePath/The%20New%20Clock%20Tower%20in%20Homs%2C%20Syria%20-%20May%202023.jpg?width=1280', credit: 'Hayan Alhasan — CC BY-SA 4.0' },
+  { id: 'umayyad', name: 'دمشق', place: 'الجامع الأموي', url: 'https://commons.wikimedia.org/wiki/Special:FilePath/Umayyad%20Mosque%2C%20Damascus.jpg?width=1280', credit: 'Bernard Gagnon — CC BY-SA 3.0' },
+  { id: 'aqsa', name: 'القدس', place: 'قبة الصخرة', url: 'https://commons.wikimedia.org/wiki/Special:FilePath/Jerusalem-2013%282%29-Temple%20Mount-Dome%20of%20the%20Rock%20%28SE%20exposure%29.jpg?width=1280', credit: 'Godot13 — CC BY-SA 4.0' },
+  { id: 'aqsa2', name: 'القدس', place: 'المسجد الأقصى', url: 'https://commons.wikimedia.org/wiki/Special:FilePath/Jerusalem-2013-Al-Aqsa%20Mosque%2004.jpg?width=1280', credit: 'Godot13 — CC BY-SA 4.0' }
 ];
+/* Last landmark photo that loaded (also persisted in localStorage as
+   noor:heroOk, so it shows immediately on the next visit before the
+   network is checked). */
 let HERO_OK = null;
-function tryPhotos(list, done) {
-  const next = i => {
-    if (i >= list.length) return done(null);
-    const im = new Image();
-    const to = setTimeout(() => { im.onload = im.onerror = null; next(i + 1); }, 7000);
-    im.onload = () => { clearTimeout(to); done(list[i]); };
-    im.onerror = () => { clearTimeout(to); next(i + 1); };
-    im.referrerPolicy = 'no-referrer';
-    im.src = list[i];
+/* Set while the home hero is on screen; paint() calls it when the phase changes. */
+let updateHeroCap = null;
+const HERO_PHASE_AR = { dawn: 'الفجر', morning: 'الصباح', noon: 'الظهر', afternoon: 'العصر', sunset: 'المغرب', dusk: 'بعد المغرب', night: 'الليل' };
+
+/* Rotate the landmark photos every 3s on two crossfading layers; the next
+   photo is preloaded before the swap so there is no flash. Pauses when the
+   tab is hidden or photo mode is off; disabled with prefers-reduced-motion.
+   Returns a cleanup function. */
+function startHeroRotation(heroEl) {
+  const layers = [$('#hero-photo', heroEl), $('#hero-photo2', heroEl)];
+  const meta = $('#hero-meta', heroEl);
+  let idx = -1, active = 0, busy = false, stopped = false;
+  const showCap = () => {
+    const lm = HERO_LANDMARKS[idx];
+    if (!lm || !meta) return;
+    $('#hero-cap-name', heroEl).textContent = lm.name + ' — ' + lm.place;
+    $('#hero-cap-phase', heroEl).textContent = HERO_PHASE_AR[document.documentElement.dataset.phase] || '';
+    $('#hero-credit', heroEl).textContent = 'الصورة: ' + lm.credit + ' عبر Wikimedia Commons';
   };
-  next(0);
-}
-function applyHeroPhoto(h, url) {
-  const abs = new URL(url, document.baseURI).href;   // absolute, so the CSS variable never resolves against css/
-  $('#hero-photo', h).style.backgroundImage = `url("${abs}")`;
-  h.classList.add('has-photo');
+  updateHeroCap = showCap;
+  const probe = url => new Promise(res => {
+    const im = new Image();
+    const to = setTimeout(() => { im.onload = im.onerror = null; res(false); }, 7000);
+    im.onload = () => { clearTimeout(to); res(true); };
+    im.onerror = () => { clearTimeout(to); res(false); };
+    im.referrerPolicy = 'no-referrer';
+    im.src = url;
+  });
+  async function show(i) {
+    const lm = HERO_LANDMARKS[i];
+    if (!await probe(lm.url) || !heroEl.isConnected) return false;
+    const abs = new URL(lm.url, document.baseURI).href;
+    const next = layers[1 - active];
+    next.style.backgroundImage = `url("${abs}")`;
+    layers[active].classList.remove('on');
+    next.classList.add('on');
+    active = 1 - active;
+    idx = i;
+    HERO_OK = lm.url;
+    try { localStorage.setItem('noor:heroOk', lm.url); } catch { /* storage blocked */ }
+    heroEl.classList.add('has-photo');
+    meta.hidden = false;
+    showCap();
+    return true;
+  }
+  async function next() {
+    if (busy || stopped || document.hidden || S.heroMode !== 'photo' || !heroEl.isConnected) return;
+    busy = true;
+    for (let n = 1; n <= HERO_LANDMARKS.length; n++) {
+      if (await show((idx + n) % HERO_LANDMARKS.length)) break;
+    }
+    busy = false;
+  }
+  /* Show the last photo that worked immediately, then verify it in the
+     background and start rotating; if it fails, move on to the next one. */
+  let saved = null;
+  try { saved = localStorage.getItem('noor:heroOk'); } catch { /* storage blocked */ }
+  const startIdx = saved ? HERO_LANDMARKS.findIndex(l => l.url === saved) : -1;
+  if (startIdx >= 0) {
+    const lm = HERO_LANDMARKS[startIdx];
+    layers[0].style.backgroundImage = `url("${new URL(lm.url, document.baseURI).href}")`;
+    layers[0].classList.add('on');
+    idx = startIdx; HERO_OK = lm.url;
+    heroEl.classList.add('has-photo');
+    meta.hidden = false;
+    showCap();
+    probe(lm.url).then(ok => {
+      if (ok || stopped) return;
+      layers[0].classList.remove('on');
+      heroEl.classList.remove('has-photo');
+      meta.hidden = true;
+      idx = -1;
+      next();
+    });
+  } else next();
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const rot = reduceMotion ? null : setInterval(next, 3000);
+  return () => { stopped = true; if (rot) clearInterval(rot); if (updateHeroCap === showCap) updateHeroCap = null; };
 }
 
 /* ---------- app bar + dialogs (location, notifications) ---------- */
@@ -2240,13 +2319,30 @@ async function fetchJSON(url) {
   if (!r.ok) throw new Error('HTTP ' + r.status);
   return r.json();
 }
+/* External-content cache (tafsir / tajweed / word gloss) with an oldest-first
+   cap, so it can never grow without bound in localStorage. */
+const EXT_CACHE_MAX = 30;
+function cacheExtSet(key, val) {
+  let idx = store.get('extCache', []);
+  if (!Array.isArray(idx)) idx = [];
+  idx = idx.filter(k => k !== key);
+  while (idx.length >= EXT_CACHE_MAX) { const old = idx.shift(); try { localStorage.removeItem('noor:' + old); } catch { /* ignore */ } }
+  idx.push(key);
+  store.set('extCache', idx);
+  store.set(key, val);
+  if (store.get(key, null) === null) {   /* write was dropped (quota): evict and retry once */
+    while (idx.length > 1) { const old = idx.shift(); try { localStorage.removeItem('noor:' + old); } catch { /* ignore */ } }
+    store.set('extCache', idx);
+    store.set(key, val);
+  }
+}
 async function getTafsirSurah(n) {
   const key = 'tafsir:' + n;
   const cached = store.get(key, null);
   if (cached) return cached;
   const d = await fetchJSON(`https://api.alquran.cloud/v1/surah/${n}/ar.muyassar`);
   const ayahs = d?.data?.ayahs || null;
-  if (ayahs) { try { store.set(key, ayahs); } catch { /* storage full */ } }
+  if (ayahs) cacheExtSet(key, ayahs);
   return ayahs;
 }
 async function getTajweedChapter(n) {
@@ -2255,7 +2351,7 @@ async function getTajweedChapter(n) {
   if (cached) return cached;
   const d = await fetchJSON(`https://api.quran.com/api/v4/quran/verses/uthmani_tajweed?chapter_number=${n}`);
   const verses = d?.verses || null;
-  if (verses) { try { store.set(key, verses); } catch { /* storage full */ } }
+  if (verses) cacheExtSet(key, verses);
   return verses;
 }
 async function getWordGloss(s, a) {
@@ -2264,7 +2360,7 @@ async function getWordGloss(s, a) {
   if (cached) return cached;
   const d = await fetchJSON(`https://api.quran.com/api/v4/verses/by_key/${s}:${a}?words=true`);
   const words = (d?.verse?.words || []).filter(w => w.char_type_name === 'word');
-  if (words.length) { try { store.set(key, words); } catch { /* storage full */ } }
+  if (words.length) cacheExtSet(key, words);
   return words;
 }
 async function openWordSheet(s, a, wi) {
@@ -2423,9 +2519,10 @@ const adkDone = (cat, kind, st) => {
 };
 
 async function viewCollection(root, kind) {
-  const all = await loadAdhkar(), q = await loadQuran();
+  /* render as soon as adhkar.json loads; the Quran (1.3MB) is only needed
+     for the "duas from the Quran" section and loads in the background */
+  const all = await loadAdhkar();
   const cats = all.filter(c => c.k === kind);
-  if (kind === 'd') cats.unshift(quranDuas(q));
   const base = kind === 'a' ? '#/adhkar' : '#/duas';
   const title = kind === 'a' ? 'الأذكار' : 'الأدعية';
   const st = adkStore.get();
@@ -2462,11 +2559,13 @@ async function viewCollection(root, kind) {
   let tm;
   $('#adk-q').addEventListener('input', e => { clearTimeout(tm); tm = setTimeout(() => paint(e.target.value), 150); });
   paint('');
+  if (kind === 'd') loadQuran().then(q => { cats.unshift(quranDuas(q)); paint($('#adk-q').value); }).catch(() => { /* duas section stays hidden offline */ });
 }
 
 async function viewAdhkarCat(root, kind, id) {
-  const all = await loadAdhkar(), q = await loadQuran();
-  const cat = id === 'q' ? quranDuas(q) : all.find(c => String(c.i) === id);
+  const all = await loadAdhkar();
+  /* only the "duas from the Quran" section needs the Quran data */
+  const cat = id === 'q' ? quranDuas(await loadQuran()) : all.find(c => String(c.i) === id);
   const base = kind === 'a' ? '#/adhkar' : '#/duas';
   if (!cat) { location.hash = base; return; }
   const key = kind + ':' + cat.i;
@@ -2574,13 +2673,13 @@ function viewAdhans(root) {
     if (e.target.closest('.adhan-play')) {
       if (ADH.id === id) stopAdhan(); else playAdhan('تجربة: ' + a.name, id, true);
     } else if (e.target.closest('.adhan-sel')) {
-      if (a.fajr) { S.fajrAdhan = S.fajrAdhan === id ? 'same' : id; saveS(); paint(); if (S.fajrAdhan === id) preloadAdhan(id); toast(S.fajrAdhan === id ? 'سيُشغَّل هذا الأذان في صلاة الفجر' : 'أذان الفجر: نفس الأذان المختار'); }
-      else { S.adhanId = id; saveS(); paint(); preloadAdhan(id); toast('تم اختيار: ' + a.name); }
+      if (a.fajr) { S.fajrAdhan = S.fajrAdhan === id ? 'same' : id; saveS(); paint(); toast(S.fajrAdhan === id ? 'سيُشغَّل هذا الأذان في صلاة الفجر' : 'أذان الفجر: نفس الأذان المختار'); }
+      else { S.adhanId = id; saveS(); paint(); toast('تم اختيار: ' + a.name); }
     }
   });
   window.addEventListener('adhanchange', paint);
   paint();
-  preloadAdhan(S.adhanId);
+  /* no preload on open: the chosen adhan downloads when played, or 5 min before prayer (scheduleAdhan) */
   return () => { window.removeEventListener('adhanchange', paint); if (ADH.preview) stopAdhan(); };
 }
 
@@ -2590,7 +2689,7 @@ function viewAdhans(root) {
 const GOOGLE_CLIENT_ID = '';   // put your Google OAuth Web Client ID here to enable "Sign in with Google" (see README)
 const APP_VERSION = '1.0.0';
 const DEV = { name: 'Ali Haj Hussain', phone: '+963956783552', phoneShown: '+963 956 783 552',
-  insta: 'https://www.instagram.com/b_xl.rs?lqvp=YnpncXExeGJmN3c1' };
+  insta: 'https://www.instagram.com/b_xl.rs' };
 
 const UIC = {
   user: svg('<circle cx="12" cy="8.5" r="3.8"/><path d="M4.5 20c.9-3.6 3.9-5.6 7.5-5.6s6.6 2 7.5 5.6"/>'),
@@ -2727,7 +2826,7 @@ function viewAbout(root) {
       ${li('التلاوات: everyayah.com وmp3quran.net')}
       ${li('تسجيلات الأذان: AlAdhan.com (Islamic Network)، وحقوقها لمؤذّنيها')}
       ${li('الأذكار والأدعية: «حصن المسلم» عبر مجموعة rn0x/Adhkar-json')}
-      ${li('صورة الحرم: Tab59 وAl Jazeera English عبر Wikimedia Commons (CC BY-SA 2.0)')}
+      ${li('صور الرئيسية (Wikimedia Commons): مكة المكرمة — المسجد الحرام (Tab59، ملكية عامة)؛ إدلب — برج الساعة (CC BY 3.0)؛ دمشق — السيف الدمشقي (حماده سميسم، CC BY-SA 4.0)؛ حمص — برج الساعة (Hayan Alhasan، CC BY-SA 4.0)؛ دمشق — الجامع الأموي (Bernard Gagnon، CC BY-SA 3.0)؛ القدس — قبة الصخرة والمسجد الأقصى (Godot13، CC BY-SA 4.0). الصورة الواحدة لكل معلم تُلوَّن حسب وقت الصلاة (دافئة عند المغرب، داكنة ليلًا) وليست صورة مختلفة لكل وقت.')}
       ${li('خط الواجهة: خط النظام، وخط المصحف: Amiri Quran (SIL OFL)')}</ul></section>
     <p class="muted" style="font-size:13px;margin:0">النصوص الدينية منقولة من مصادر مفتوحة، فيُرجى مراجعتها على مصادرها المعتمدة. إذا وجدت خطأ، تواصل مع المطوّر.</p>`);
 }
@@ -2753,6 +2852,17 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol)) {
   });
   navigator.serviceWorker.register('sw.js').then(reg => { reg.update().catch(() => {}); }).catch(() => { /* offline support unavailable */ });
 }
-loadQuran().catch(() => { /* retried when opened */ });
+/* The Quran (1.3MB) is NOT loaded at boot: it loads on demand when the
+   Quran, adhkar/duas or recitation pages open. After the first tap or key
+   press we warm it up in idle time, so opening the Quran later feels instant. */
+let quranPreloadDone = false;
+function preloadQuranIdle() {
+  if (quranPreloadDone) return;
+  quranPreloadDone = true;
+  const run = () => loadQuran().catch(() => { /* retried when opened */ });
+  if ('requestIdleCallback' in window) requestIdleCallback(run, { timeout: 10000 });
+  else setTimeout(run, 3000);
+}
+['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, preloadQuranIdle, { once: true, passive: true }));
 route();
 scheduleAdhan();
