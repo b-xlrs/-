@@ -1168,6 +1168,17 @@ async function viewQuran(root) {
       <div class="s-grow"><div class="s-name">${s.n}</div><div class="s-meta">${s.t}</div></div>
       <div class="s-meta">${s.ty === 1 ? 'مكية' : 'مدنية'}، ${AR(s.v.length)} آية</div></a><button class="fav-btn${isFavSurah(s.id) ? ' on' : ''}" type="button" data-fav="${s.id}" aria-label="تفضيل سورة ${s.n}" aria-pressed="${isFavSurah(s.id)}">${isFavSurah(s.id) ? '★' : '☆'}</button></li>`;
 
+  /* Bookmarks («العلامات») are shown on ALL three segs, not just the default
+     one: they used to render only inside renderDefault, so a user whose last
+     seg was الأجزاء or المفضلة never saw them at all. */
+  function bookmarksHtml() {
+    const bms = getBookmarks();
+    if (!bms.length) return '';
+    return '<h2 class="sec">العلامات</h2>' + bms.slice().reverse().map(b => {
+      return `<div class="bm-row"><a class="ayah-hit" href="#/surah/${b.s}/${b.a}"><div class="q">${q[b.s - 1].v[b.a - 1]}</div><div class="r">${surahName(q[b.s - 1])}، الآية ${AR(b.a)}</div></a><button class="bm-del" data-bm="${bmKey(b.s, b.a)}" type="button" aria-label="حذف العلامة">✕</button></div>`;
+    }).join('');
+  }
+
   function renderDefault() {
     let html = '';
     if (last) {
@@ -1175,13 +1186,8 @@ async function viewQuran(root) {
       html += `<a class="resume" href="#/surah/${last.s}/${last.a}"><div class="small">تابع القراءة</div>
         <div class="big">${surahName(s)}، الآية ${AR(last.a)}</div></a>`;
     }
-    const bms = getBookmarks();
-    if (bms.length) {
-      html += '<h2 class="sec">العلامات</h2>' + bms.slice().reverse().map(b => {
-        return `<div class="bm-row"><a class="ayah-hit" href="#/surah/${b.s}/${b.a}"><div class="q">${q[b.s - 1].v[b.a - 1]}</div><div class="r">${surahName(q[b.s - 1])}، الآية ${AR(b.a)}</div></a><button class="bm-del" data-bm="${bmKey(b.s, b.a)}" type="button" aria-label="حذف العلامة">✕</button></div>`;
-      }).join('');
-      html += '<h2 class="sec">السور</h2>';
-    }
+    const bmh = bookmarksHtml();
+    if (bmh) { html += bmh + '<h2 class="sec">السور</h2>'; }
     html += `<ul class="surah-list">${q.map(surahItem).join('')}</ul>`;
     res.innerHTML = html;
   }
@@ -1196,9 +1202,9 @@ async function viewQuran(root) {
     const favs = store.get('favSurahs', []).map(id => q[id - 1]).filter(Boolean);
     const term = $('#q').value;
     const list = term ? favs.filter(s => norm(s.n).includes(norm(term)) || String(s.id) === norm(term)) : favs;
-    res.innerHTML = list.length
+    res.innerHTML = bookmarksHtml() + (list.length
       ? `<ul class="surah-list">${list.map(surahItem).join('')}</ul>`
-      : '<p class="muted">لا سور مفضلة بعد — اضغط ☆ بجانب أي سورة لإضافتها هنا.</p>';
+      : '<p class="muted">لا سور مفضلة بعد — اضغط ☆ بجانب أي سورة لإضافتها هنا.</p>');
   }
 
   function search(term) {
@@ -1222,7 +1228,7 @@ async function viewQuran(root) {
   }
 
   function renderJuz() {
-    res.innerHTML = `<ul class="surah-list juz-list">${PAGES.j.map((id, i) => {
+    res.innerHTML = bookmarksHtml() + `<ul class="surah-list juz-list">${PAGES.j.map((id, i) => {
       const [sn, an] = ayahAt(id);
       const sr = q[sn - 1];
       const pg = pageOf(sn, an);
@@ -1251,7 +1257,7 @@ async function viewQuran(root) {
       e.preventDefault(); e.stopPropagation();
       setBookmarks(getBookmarks().filter(b => bmKey(b.s, b.a) !== del.dataset.bm));
       toast('أُزيلت العلامة');
-      renderDefault();
+      paintSeg();
       return;
     }
     const btn = e.target.closest('.fav-btn');
@@ -3339,7 +3345,7 @@ async function viewQuiz(root) {
    Profile ("ملفي"): account, settings, developer, privacy, about
    ===================================================================== */
 const GOOGLE_CLIENT_ID = '124871052169-t1q5cfaln855act6btprksv24bbvgllm.apps.googleusercontent.com';   // Google OAuth Web Client ID — "Sign in with Google"
-const APP_VERSION = '1.3.0';
+const APP_VERSION = '1.3.1';
 const DEV = { name: 'Ali Haj Hussain', phone: '+963956783552', phoneShown: '+963 956 783 552',
   insta: 'https://www.instagram.com/b_xl.rs' };
 

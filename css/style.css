@@ -579,11 +579,15 @@ body.has-player #view.reader, body.has-splayer #view.reader { padding-bottom: ca
 /* ---------- Quran index top bar: Surahs | Juz ---------- */
 .q-bar {
   position: sticky; top: 0; z-index: 11; margin: -18px -16px 10px; padding: calc(18px + var(--safe-t)) 16px 10px;
-.q-bar .seg { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   background: color-mix(in srgb, var(--bg) 94%, transparent);
   border-bottom: 1px solid var(--line);
   display: flex; flex-direction: column; gap: 10px;
 }
+/* NOTE: this must stay a top-level rule. It was previously written inside the
+   .q-bar block above, where it resolved to `.q-bar .q-bar .seg` (matching
+   nothing), so the 3 Quran tabs fell back to the 2-column base .seg rule and
+   المفضلة wrapped onto a second row. */
+.q-bar .seg { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .search-bar { position: static; padding: 0 0 6px; }
 .search-bar[hidden] { display: none; }
 .juz-list .s-name { line-height: 1.5; }
