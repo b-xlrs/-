@@ -2736,6 +2736,13 @@ function loadGIS() {
   });
 }
 function googleSignIn() {
+  /* Native app: use the system Google account sheet (Google blocks sign-in
+     inside the app's WebView). The native side calls back with the ID token
+     via window.__anaGoogleToken / __anaGoogleError below. */
+  try {
+    const b = window.AnaMuslim;
+    if (b && typeof b.googleSignIn === 'function') { b.googleSignIn(); return; }
+  } catch { /* fall through to the web flow below */ }
   if (!GOOGLE_CLIENT_ID) {
     openDialog('تسجيل الدخول بحساب Google', `
       <p style="margin:0;line-height:1.9">زر تسجيل الدخول جاهز في التطبيق، لكنه يحتاج إلى <b>معرّف عميل Google (Client ID)</b> يُنشئه مطوّر التطبيق من Google Cloud Console ويضعه في الإعدادات البرمجية. بعد ذلك يعمل الدخول مباشرة.</p>
@@ -2760,6 +2767,18 @@ function googleSignIn() {
     } catch { const h = $('#g-btn-host', d); if (h) h.innerHTML = '<span class="muted">تعذّر الاتصال بخدمة Google. تحقق من الإنترنت.</span>'; }
   });
 }
+/* Called by the native Android app with the Google ID token (JWT) after the
+   system account sheet. Same payload handling as the web GIS callback. */
+window.__anaGoogleToken = tok => {
+  try {
+    const p = jwtPayload(tok);
+    store.set('user', { name: p.name || p.given_name || 'مستخدم', email: p.email || '', picture: p.picture || '' });
+    closeDialog(); toast('تم تسجيل الدخول'); route();
+  } catch { toast('تعذّر قراءة بيانات الحساب'); }
+};
+/* Called by the native Android app when sign-in fails; empty message means
+   the user cancelled the account sheet (stay silent then). */
+window.__anaGoogleError = msg => { if (msg) toast(msg); };
 function googleSignOut() {
   store.set('user', null);
   try { if (window.google && google.accounts && google.accounts.id) google.accounts.id.disableAutoSelect(); } catch { /* ignore */ }
