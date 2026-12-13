@@ -994,3 +994,53 @@ body.has-player #view { padding-bottom: calc(var(--tab-h) + var(--safe-b) + 156p
 .pv-h { font-family: var(--display); font-weight: 500; font-size: 18px; color: var(--accent); }
 .sub-page .set-card p { margin: 0; line-height: 1.95; }
 .pv-list { margin: 0; padding: 0 20px 0 0; line-height: 1.95; }
+
+/* =====================================================================
+   اختبارات القرآن (#/quiz)
+   ===================================================================== */
+.qz-head { display: flex; align-items: flex-start; gap: 12px; }
+.qz-head h1 { font-size: 24px; }
+.qz-back { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--surface); border: 1px solid var(--line); color: var(--text); text-decoration: none; margin-top: 2px; }
+.qz-back svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.qz-last { font-size: 14px; }
+.qz-scope { width: 100%; justify-content: center; padding: 14px; font-size: 17px; }
+.qz-juz-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.qz-juz-grid .btn { justify-content: center; }
+.qz-surah-list { max-height: 50vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.qz-surah { display: flex; align-items: center; gap: 12px; width: 100%; text-align: right; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; }
+.qz-surah.sel { border-color: var(--accent); background: var(--accent-soft); }
+.qz-s-num { width: 30px; height: 30px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-weight: 600; font-size: 14px; }
+.qz-s-name { flex: 1; font-weight: 600; }
+.qz-check { color: var(--accent); font-weight: 700; }
+.qz-types { display: flex; flex-direction: column; gap: 8px; }
+.qz-type { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; text-align: right; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px; }
+.qz-toggle { flex: none; width: 46px; height: 26px; border-radius: 13px; background: var(--surface-2); border: 1px solid var(--line); position: relative; transition: background .15s; }
+.qz-toggle i { position: absolute; top: 2px; inset-inline-start: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--muted); transition: transform .15s, background .15s; }
+.qz-toggle.on { background: var(--accent); border-color: var(--accent); }
+.qz-toggle.on i { transform: translateX(-20px); background: var(--accent-ink); }
+[dir="ltr"] .qz-toggle.on i { transform: translateX(20px); }
+.qz-fields { display: flex; gap: 12px; }
+.qz-fields label { flex: 1; display: flex; flex-direction: column; gap: 6px; font-size: 14px; color: var(--muted); }
+.qz-fields input[type="number"] { width: 100%; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; color: var(--text); }
+.qz-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.qz-timer { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.qz-prog { height: 8px; border-radius: 4px; background: var(--surface-2); overflow: hidden; }
+.qz-prog i { display: block; height: 100%; background: var(--accent); border-radius: 4px; transition: width .3s; }
+.qz-prompt { text-align: center; }
+.qz-prompt p { margin: 10px 0 0; font-size: 17px; }
+.qz-verse { font-family: var(--quran); font-size: 23px; line-height: 2.1; }
+.qz-blank { color: var(--accent); border-bottom: 2px dashed var(--accent); padding: 0 14px; }
+.qz-answers { display: flex; flex-direction: column; gap: 10px; }
+.qz-answer { width: 100%; text-align: center; background: var(--surface-2); border: 1px solid var(--line); border-radius: 14px; padding: 13px 14px; font-size: 16px; line-height: 1.8; }
+.qz-answer:disabled { cursor: default; opacity: .85; }
+.qz-answer.correct { background: rgba(46, 204, 113, .2); border-color: #2ECC71; color: #2ECC71; }
+.qz-answer.wrong { background: rgba(231, 76, 60, .16); border-color: #E74C3C; color: #E74C3C; }
+.qz-ans-verse { font-family: var(--quran); font-size: 19px; }
+.btn.danger { background: #E74C3C; border-color: #E74C3C; color: #fff; }
+.qz-score { width: 120px; height: 120px; margin: 4px auto; border-radius: 50%; border: 4px solid; display: grid; place-items: center; font-size: 32px; font-weight: 700; }
+.qz-mistake { border-top: 1px solid var(--line); padding-top: 12px; display: flex; flex-direction: column; gap: 4px; font-size: 15px; }
+.qz-mistake:first-of-type { border-top: 0; padding-top: 0; }
+.qz-m-prompt { font-size: 15px; }
+.qz-m-prompt .qz-verse { font-size: 19px; }
+.qz-wrong-t { color: #E74C3C; }
+.qz-right-t { color: #2ECC71; }

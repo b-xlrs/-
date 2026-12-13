@@ -1,0 +1,35 @@
+window.QUIZ_SURAH_DATA = window.QUIZ_SURAH_DATA || {};
+window.QUIZ_SURAH_DATA[85] = {
+  id: 85,
+  name: "البروج",
+  versesCount: 22,
+  type: "مكية",
+  orderInMushaf: 85,
+  famousNames: [],
+  pageStart: 590,
+  pageEnd: 590,
+  verses: [
+    { num: 1, page: 590, position: "top-right" },
+    { num: 2, page: 590, position: "top-left" },
+    { num: 3, page: 590, position: "mid-right" },
+    { num: 4, page: 590, position: "mid-left" },
+    { num: 5, page: 590, position: "bottom-right" },
+    { num: 6, page: 590, position: "bottom-left" },
+    { num: 7, page: 591, position: "top-right" },
+    { num: 8, page: 591, position: "top-left" },
+    { num: 9, page: 591, position: "mid-right" },
+    { num: 10, page: 591, position: "mid-left" },
+    { num: 11, page: 591, position: "bottom-right" },
+    { num: 12, page: 591, position: "bottom-left" },
+    { num: 13, page: 592, position: "top-right" },
+    { num: 14, page: 592, position: "top-left" },
+    { num: 15, page: 592, position: "mid-right" },
+    { num: 16, page: 592, position: "mid-left" },
+    { num: 17, page: 592, position: "bottom-right" },
+    { num: 18, page: 592, position: "bottom-left" },
+    { num: 19, page: 593, position: "top-right" },
+    { num: 20, page: 593, position: "top-left" },
+    { num: 21, page: 593, position: "mid-right" },
+    { num: 22, page: 593, position: "mid-left" }
+  ]
+};

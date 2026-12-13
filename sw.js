@@ -1,8 +1,8 @@
-const VERSION = 'anamuslim-v1';
+const VERSION = 'anamuslim-v2';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'css/fonts.css', 'js/app.js', 'js/scene.js', 'js/lib/adhan.umd.min.js',
   'fonts/amiri-quran-arabic-400-normal.woff2', 'fonts/amiri-quran-latin-400-normal.woff2',
-  'data/pages.json', 'data/quran.json', 'data/adhkar.json', 'manifest.webmanifest', 'icons/icon.svg', 'assets/img/eagle-gold.svg', 'assets/img/eagle-green.svg', 'icons/icon-192.png', 'icons/icon-512.png'
+  'data/pages.json', 'data/quran.json', 'data/adhkar.json', 'data/quiz/metadata.js', 'data/quiz/tajweed.json', 'manifest.webmanifest', 'icons/icon.svg', 'assets/img/eagle-gold.svg', 'assets/img/eagle-green.svg', 'icons/icon-192.png', 'icons/icon-512.png'
 ];
 
 self.addEventListener('install', e => {

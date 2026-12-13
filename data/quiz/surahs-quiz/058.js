@@ -1,0 +1,35 @@
+window.QUIZ_SURAH_DATA = window.QUIZ_SURAH_DATA || {};
+window.QUIZ_SURAH_DATA[58] = {
+  id: 58,
+  name: "المجادلة",
+  versesCount: 22,
+  type: "مدنية",
+  orderInMushaf: 58,
+  famousNames: [],
+  pageStart: 542,
+  pageEnd: 545,
+  verses: [
+    { num: 1, page: 542, position: "top-right" },
+    { num: 2, page: 542, position: "top-left" },
+    { num: 3, page: 542, position: "mid-right" },
+    { num: 4, page: 543, position: "top-right" },
+    { num: 5, page: 543, position: "top-left" },
+    { num: 6, page: 543, position: "mid-right" },
+    { num: 7, page: 543, position: "mid-left" },
+    { num: 8, page: 544, position: "top-right" },
+    { num: 9, page: 544, position: "top-left" },
+    { num: 10, page: 544, position: "mid-right" },
+    { num: 11, page: 544, position: "mid-left" },
+    { num: 12, page: 545, position: "top-right" },
+    { num: 13, page: 545, position: "top-left" },
+    { num: 14, page: 545, position: "mid-right" },
+    { num: 15, page: 545, position: "mid-left" },
+    { num: 16, page: 545, position: "bottom-right" },
+    { num: 17, page: 546, position: "top-right" },
+    { num: 18, page: 546, position: "top-left" },
+    { num: 19, page: 546, position: "mid-right" },
+    { num: 20, page: 546, position: "mid-left" },
+    { num: 21, page: 546, position: "bottom-right" },
+    { num: 22, page: 547, position: "top-right" }
+  ]
+};

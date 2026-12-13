@@ -583,6 +583,7 @@ async function route() {
   else if (h === '#/duas') { tab = 'today'; fn = () => viewCollection(root, 'd'); }
   else if ((m = h.match(/^#\/duas\/(\w+)$/))) { tab = 'today'; fn = () => viewAdhkarCat(root, 'd', m[1]); }
   else if (h === '#/tasbih') { tab = 'today'; fn = () => viewTasbih(root); }
+  else if (h === '#/quiz') { tab = 'today'; fn = () => viewQuiz(root); }
   else if (h === '#/adhans') { tab = 'profile'; fn = () => viewAdhans(root); }
   else if (h === '#/settings') { tab = 'profile'; fn = () => viewSettings(root); }
   else if (h === '#/profile') { tab = 'profile'; fn = () => viewProfile(root); }
@@ -659,7 +660,8 @@ const TOOL_ICONS = {
   tasbih: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.6"/></svg>',
   quran: '<svg viewBox="0 0 24 24"><path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v13c-3-1-6-1-8 1-2-2-5-2-8-1z"/><path d="M12 6v13"/></svg>',
   adhkar: '<svg viewBox="0 0 24 24"><circle cx="9" cy="9" r="3.4"/><path d="M9 2.5v1.6M9 13.9v1.6M2.5 9h1.6M13.9 9h1.6M4.4 4.4l1.1 1.1M12.5 12.5l1.1 1.1M13.6 4.4l-1.1 1.1M5.5 12.5l-1.1 1.1"/><path d="M20 14.5A5.5 5.5 0 1 1 13.5 8a4.3 4.3 0 0 0 6.5 6.5z"/></svg>',
-  duas: '<svg viewBox="0 0 24 24"><path d="M3 11c0 5 4 9 9 9s9-4 9-9"/><path d="M7 11c0-3 2-5 5-5s5 2 5 5"/><path d="M12 2.5v2.6"/></svg>'
+  duas: '<svg viewBox="0 0 24 24"><path d="M3 11c0 5 4 9 9 9s9-4 9-9"/><path d="M7 11c0-3 2-5 5-5s5 2 5 5"/><path d="M12 2.5v2.6"/></svg>',
+  quiz: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.2a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.7-.9 1.4"/><path d="M12 16.6v.3"/></svg>'
 };
 
 /** Everything the hero scene needs, in milliseconds. */
@@ -779,6 +781,7 @@ async function viewToday(root) {
         <a class="tool" href="#/duas"><span class="mi">${TOOL_ICONS.duas}</span>الأدعية</a>
         <a class="tool" href="#/recitations"><span class="mi">${TOOL_ICONS.recite}</span>التلاوات</a>
         <a class="tool" href="#/tasbih"><span class="mi">${TOOL_ICONS.tasbih}</span>التسبيح</a>
+        <a class="tool" href="#/quiz"><span class="mi">${TOOL_ICONS.quiz}</span>الاختبارات</a>
         <a class="tool" href="${last ? `#/surah/${last.s}/${last.a}` : '#/quran'}"><span class="mi">${TOOL_ICONS.quran}</span>${last ? 'تابع القراءة' : 'ابدأ القراءة'}</a>
       </div>
     </section>
@@ -1052,6 +1055,8 @@ async function viewQuran(root) {
       html += `<a class="resume" href="#/surah/${last.s}/${last.a}"><div class="small">تابع القراءة</div>
         <div class="big">${surahName(s)}، الآية ${AR(last.a)}</div></a>`;
     }
+    html += `<a class="resume" href="#/quiz"><div class="small">اختبر حفظك وفهمك للقرآن</div>
+      <div class="big">اختبارات القرآن</div></a>`;
     if (bms.length) {
       html += '<h2 class="sec">العلامات المحفوظة</h2>' + bms.slice().reverse().map(k => {
         const [si, ai] = k.split(':').map(Number);
@@ -2703,10 +2708,460 @@ function viewAdhans(root) {
 }
 
 /* =====================================================================
+   Quiz (اختبارات القرآن) — #/quiz
+   Adapted from the standalone quiz app the user sent. What changed:
+   - verse text comes from data/quran.json (loadQuran) — the quiz app's
+     reading files (2.1MB of verse text + tajweed) were NOT copied.
+   - surah metadata (names, type, nicknames) from data/quiz/metadata.js,
+     loaded once via a script tag (window.QUIZ_METADATA).
+   - verse page/position (type 15) from data/quiz/surahs-quiz/NNN.js,
+     loaded only when a type-15 question needs that surah
+     (window.QUIZ_SURAH_DATA[id]).
+   - tajweed rules (type 14) from the compact data/quiz/tajweed.json
+     index [surah, ayah, word, rule], loaded lazily.
+   - type 13 (تشكيل الآية) is dropped: the original listed it but never
+     implemented it (its questions fell back to type 1).
+   - type 10 (مكية/مدنية) bug fixed: the original shuffled the two
+     answers but kept a pre-shuffle correct index.
+   Storage: ams:quiz:settings / ams:quiz:history (via store).
+   ===================================================================== */
+const QUIZ_JUZ_MAP = {
+  1: [1, 2], 2: [2], 3: [2, 3], 4: [3, 4], 5: [4],
+  6: [4, 5], 7: [5, 6], 8: [6, 7], 9: [7, 8], 10: [8, 9],
+  11: [9, 10, 11], 12: [11, 12], 13: [12, 13, 14], 14: [15, 16],
+  15: [17, 18], 16: [18, 19, 20], 17: [21, 22], 18: [23, 24, 25],
+  19: [26, 27], 20: [27, 28, 29], 21: [29, 30, 31, 32, 33],
+  22: [33, 34, 35, 36], 23: [37, 38, 39], 24: [39, 40, 41],
+  25: [41, 42, 43, 44, 45], 26: [46, 47, 48, 49, 50, 51],
+  27: [51, 52, 53, 54, 55, 56, 57], 28: [58, 59, 60, 61, 62, 63, 64, 65, 66],
+  29: [67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77],
+  30: [78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102, 103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114]
+};
+const QUIZ_TYPES = [
+  { id: 1, text: 'هذه الآية من أي سورة؟' },
+  { id: 2, text: 'الآية التالية لهذه الآية' },
+  { id: 3, text: 'الآية السابقة لهذه الآية' },
+  { id: 4, text: 'ما السورة السابقة لسورة معينة؟' },
+  { id: 5, text: 'ما السورة التالية لسورة معينة؟' },
+  { id: 6, text: 'بماذا تنتهي هذه الآية؟' },
+  { id: 7, text: 'بماذا تبدأ هذه الآية؟' },
+  { id: 8, text: 'أكمل الآية الناقصة' },
+  { id: 9, text: 'كم عدد آيات السورة؟' },
+  { id: 10, text: 'هل السورة مكية أم مدنية؟' },
+  { id: 11, text: 'ما ترتيب السورة في المصحف؟' },
+  { id: 12, text: 'ما السورة التي تُسمى بلقب معين؟' },
+  { id: 14, text: 'ما حكم التجويد في الكلمة؟' },
+  { id: 15, text: 'أين تقع هذه الآية في الصفحة؟' }
+];
+const QUIZ_TAJWEED_RULES = ['مد لازم', 'مد واجب متصل', 'مد جائز منفصل', 'مد طبيعي', 'إخفاء', 'إدغام', 'قلقلة', 'تفخيم الراء'];
+/* mushaf page positions (the two *-center values occur once each in the
+   whole Quran, so type-15 questions only use the six main ones) */
+const QUIZ_POSITIONS = [
+  ['top-right', 'أعلى الصفحة يمينًا'], ['top-left', 'أعلى الصفحة يسارًا'],
+  ['mid-right', 'وسط الصفحة يمينًا'], ['mid-left', 'وسط الصفحة يسارًا'],
+  ['bottom-right', 'أسفل الصفحة يمينًا'], ['bottom-left', 'أسفل الصفحة يسارًا']
+];
+const quizShuffle = a => { const x = [...a]; for (let i = x.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1));[x[i], x[j]] = [x[j], x[i]]; } return x; };
+const quizPick = (a, n) => quizShuffle(a).slice(0, Math.min(n, a.length));
+const quizFmtTime = s => `${Math.floor(s / 60)}:${pad(s % 60)}`;
+const quizLoadedScripts = new Set();
+function quizLoadScript(src) {
+  return new Promise((res, rej) => {
+    if (quizLoadedScripts.has(src)) return res();
+    if (document.querySelector(`script[src="${src}"]`)) { quizLoadedScripts.add(src); return res(); }
+    const el = document.createElement('script');
+    el.src = src;
+    el.onload = () => { quizLoadedScripts.add(src); res(); };
+    el.onerror = () => rej(new Error('failed to load ' + src));
+    document.head.appendChild(el);
+  });
+}
+let quizMetaCache = null;
+async function quizMeta() {
+  if (!quizMetaCache) { await quizLoadScript('data/quiz/metadata.js'); quizMetaCache = window.QUIZ_METADATA || []; }
+  return quizMetaCache;
+}
+async function quizSurahData(id) {
+  const reg = window.QUIZ_SURAH_DATA || {};
+  if (reg[id]) return reg[id];
+  await quizLoadScript(`data/quiz/surahs-quiz/${pad(id, 3)}.js`);
+  return (window.QUIZ_SURAH_DATA || {})[id] || null;
+}
+let quizTajweedCache = null;
+async function quizTajweed() {
+  if (!quizTajweedCache) quizTajweedCache = await fetch('data/quiz/tajweed.json').then(r => r.json());
+  return quizTajweedCache;
+}
+const quizSurahName = (meta, id) => (meta.find(m => m.id === id) || {}).name || `سورة ${id}`;
+const quizVerse = (s, a) => QURAN[s - 1].v[a - 1];
+const quizVerseCount = s => QURAN[s - 1].v.length;
+const quizVerseHtml = t => `<div class="qz-verse">«${t}»</div>`;
+
+/* One question, or null when this type can't be built from the pool.
+   Verse text always comes from data/quran.json. */
+async function quizBuildQuestion(type, pool, meta) {
+  const randSurah = () => pool[Math.floor(Math.random() * pool.length)];
+  const randVerseOf = s => { const a = Math.floor(Math.random() * quizVerseCount(s)) + 1; return { s, a, t: quizVerse(s, a) }; };
+  switch (type) {
+    case 1: {
+      const s = randSurah(), v = randVerseOf(s);
+      const opts = quizShuffle([s, ...quizPick(pool.filter(id => id !== s), 3)]);
+      if (opts.length < 2) return null;
+      return { type, prompt: `${quizVerseHtml(v.t)}<p>هذه الآية من أي سورة؟</p>`, answers: opts.map(id => quizSurahName(meta, id)), correct: opts.indexOf(s), surahId: s };
+    }
+    case 2:
+    case 3: {
+      const s = randSurah();
+      if (quizVerseCount(s) < 4) return null;
+      const n = quizVerseCount(s);
+      const idx = type === 2 ? Math.floor(Math.random() * (n - 1)) : Math.floor(Math.random() * (n - 1)) + 1;
+      const cur = quizVerse(s, idx + 1), other = quizVerse(s, type === 2 ? idx + 2 : idx);
+      const wrong = quizPick(QURAN[s - 1].v.filter((_, i) => i !== (type === 2 ? idx + 1 : idx - 1)), 3);
+      if (wrong.length < 3) return null;
+      const opts = quizShuffle([other, ...wrong]);
+      return { type, prompt: `${quizVerseHtml(cur)}<p>${type === 2 ? 'ما الآية التالية مباشرة؟' : 'ما الآية السابقة مباشرة؟'}</p>`, answers: opts.map(t => `<span class="qz-ans-verse">${t}</span>`), correct: opts.indexOf(other), surahId: s };
+    }
+    case 4:
+    case 5: {
+      const s = randSurah(), target = type === 4 ? s - 1 : s + 1;
+      if (target < 1 || target > 114) return null;
+      const wrong = quizPick(pool.filter(id => id !== target && id !== s), 3);
+      if (wrong.length < 3) return null;
+      const opts = quizShuffle([target, ...wrong]);
+      return { type, prompt: `ما هي السورة ${type === 4 ? 'السابقة' : 'التالية'} لسورة <strong>${quizSurahName(meta, s)}</strong> مباشرة في المصحف؟`, answers: opts.map(id => quizSurahName(meta, id)), correct: opts.indexOf(target), surahId: s };
+    }
+    case 6:
+    case 7: {
+      const s = randSurah(), v = randVerseOf(s), words = v.t.split(' ');
+      if (words.length < 4) return null;
+      const frag = type === 6 ? words.slice(-2).join(' ') : words.slice(0, 2).join(' ');
+      const shown = type === 6 ? words.slice(0, -2).join(' ') + ' ...' : '... ' + words.slice(2).join(' ');
+      const wrong = [];
+      for (let k = 0; k < 12 && wrong.length < 3; k++) {
+        const w = randVerseOf(randSurah()).t.split(' ');
+        if (w.length >= 2) { const f = type === 6 ? w.slice(-2).join(' ') : w.slice(0, 2).join(' '); if (f !== frag && !wrong.includes(f)) wrong.push(f); }
+      }
+      if (wrong.length < 3) return null;
+      const opts = quizShuffle([frag, ...wrong]);
+      return { type, prompt: `${quizVerseHtml(shown)}<p>${type === 6 ? 'بماذا تنتهي هذه الآية؟' : 'بماذا تبدأ هذه الآية؟'}</p>`, answers: opts.map(t => `<span class="qz-ans-verse">${t}</span>`), correct: opts.indexOf(frag), surahId: s };
+    }
+    case 8: {
+      const s = randSurah(), v = randVerseOf(s), words = v.t.split(' ');
+      if (words.length < 4) return null;
+      const hi = Math.floor(Math.random() * (words.length - 2)) + 1, hidden = words[hi];
+      const wrong = [];
+      for (let k = 0; k < 12 && wrong.length < 3; k++) {
+        const w = randVerseOf(randSurah()).t.split(' ');
+        const cand = w[Math.floor(Math.random() * w.length)];
+        if (cand !== hidden && !wrong.includes(cand)) wrong.push(cand);
+      }
+      if (wrong.length < 3) return null;
+      const opts = quizShuffle([hidden, ...wrong]);
+      const before = words.slice(0, hi).join(' '), after = words.slice(hi + 1).join(' ');
+      return { type, prompt: `<div class="qz-verse">${before} <span class="qz-blank">؟؟؟</span> ${after}</div><p>اختر الكلمة الناقصة:</p>`, answers: opts.map(t => `<span class="qz-ans-verse">${t}</span>`), correct: opts.indexOf(hidden), surahId: s };
+    }
+    case 9: {
+      const s = randSurah(), count = quizVerseCount(s);
+      const set = new Set([count]);
+      while (set.size < 4) set.add(Math.max(1, count + Math.floor(Math.random() * 30) - 15));
+      const opts = quizShuffle([...set]);
+      return { type, prompt: `كم عدد آيات سورة <strong>${quizSurahName(meta, s)}</strong>؟`, answers: opts.map(String), correct: opts.indexOf(count), surahId: s };
+    }
+    case 10: {
+      const s = randSurah(), isMeccan = QURAN[s - 1].ty === 1;
+      const opts = quizShuffle(['مكية', 'مدنية']);
+      return { type, prompt: `هل سورة <strong>${quizSurahName(meta, s)}</strong> مكية أم مدنية؟`, answers: opts, correct: opts.indexOf(isMeccan ? 'مكية' : 'مدنية'), surahId: s };
+    }
+    case 11: {
+      const s = randSurah();
+      const set = new Set([s]);
+      while (set.size < 4) set.add(Math.max(1, Math.min(114, s + Math.floor(Math.random() * 20) - 10)));
+      const opts = quizShuffle([...set]);
+      return { type, prompt: `ما هو ترتيب سورة <strong>${quizSurahName(meta, s)}</strong> في المصحف الشريف؟`, answers: opts.map(x => AR(x)), correct: opts.indexOf(s), surahId: s };
+    }
+    case 12: {
+      const withNick = pool.filter(id => { const m = meta.find(x => x.id === id); return m && m.famousNames && m.famousNames.length; });
+      if (!withNick.length) return null;
+      const chosen = withNick[Math.floor(Math.random() * withNick.length)];
+      const nick = quizPick(meta.find(m => m.id === chosen).famousNames, 1)[0];
+      const wrong = quizPick(pool.filter(id => id !== chosen), 3);
+      if (wrong.length < 3) return null;
+      const opts = quizShuffle([chosen, ...wrong]);
+      return { type, prompt: `ما هي السورة التي تُسمى <strong>«${nick}»</strong>؟`, answers: opts.map(id => quizSurahName(meta, id)), correct: opts.indexOf(chosen), surahId: chosen };
+    }
+    case 14: {
+      const idx = await quizTajweed();
+      const entries = idx.filter(e => pool.includes(e[0]));
+      if (!entries.length) return null;
+      const [s, a, word, rule] = entries[Math.floor(Math.random() * entries.length)];
+      const wrong = quizPick(QUIZ_TAJWEED_RULES.filter(r => r !== rule), 3);
+      const opts = quizShuffle([rule, ...wrong]);
+      return { type, prompt: `${quizVerseHtml(quizVerse(s, a))}<p>ما حكم التجويد في كلمة <strong>«${word}»</strong>؟</p>`, answers: opts, correct: opts.indexOf(rule), surahId: s };
+    }
+    case 15: {
+      const s = randSurah();
+      const data = await quizSurahData(s);
+      if (!data || !data.verses) return null;
+      const posMap = Object.fromEntries(QUIZ_POSITIONS);
+      const cands = data.verses.filter(v => posMap[v.position]);
+      if (!cands.length) return null;
+      const v = cands[Math.floor(Math.random() * cands.length)];
+      const correctLabel = posMap[v.position];
+      const wrong = quizPick(QUIZ_POSITIONS.map(p => p[1]).filter(l => l !== correctLabel), 3);
+      const opts = quizShuffle([correctLabel, ...wrong]);
+      return { type, prompt: `${quizVerseHtml(quizVerse(s, v.num))}<p>أين تقع هذه الآية في الصفحة؟</p>`, answers: opts, correct: opts.indexOf(correctLabel), surahId: s };
+    }
+    default:
+      return quizBuildQuestion(1, pool, meta);
+  }
+}
+
+async function viewQuiz(root) {
+  root.innerHTML = '<div class="loading" role="status" aria-label="جارٍ التحميل"><i></i></div>';
+  let meta;
+  try { await loadQuran(); meta = await quizMeta(); }
+  catch (err) {
+    console.error(err);
+    root.innerHTML = '<div class="card stack"><h2>تعذّر تحميل الاختبارات</h2><p class="muted" style="margin:0">تحقق من الاتصال بالإنترنت ثم حاول مرة أخرى.</p><button class="btn primary" id="qz-retry" type="button">إعادة المحاولة</button></div>';
+    $('#qz-retry').onclick = () => route();
+    return;
+  }
+
+  const saved = store.get('quiz:settings', {}) || {};
+  let scope = null, selectedSurahs = [], selectedJuzs = [];
+  let settings = { count: saved.count || 30, time: saved.time || 15, activeTypes: Array.isArray(saved.activeTypes) && saved.activeTypes.length ? saved.activeTypes : QUIZ_TYPES.map(t => t.id) };
+  let questions = [], qIndex = 0, score = 0, mistakes = [], timerInt = null, advanceTO = null, stopped = false, stopCount = 0;
+  const clearTimers = () => { clearInterval(timerInt); clearTimeout(advanceTO); timerInt = null; advanceTO = null; };
+
+  const lastHist = (store.get('quiz:history', []) || []).slice(-1)[0];
+  const head = (title, sub) => `<div class="qz-head"><a class="qz-back" href="#/" aria-label="الرئيسية">${IC.back}</a><div><h1>${title}</h1>${sub ? `<p class="muted" style="margin:2px 0 0">${sub}</p>` : ''}</div></div>`;
+
+  function renderSetup1() {
+    clearTimers();
+    root.innerHTML = `<div class="stack">${head('اختبارات القرآن', 'اختبر حفظك وفهمك لكتاب الله')}
+      ${lastHist ? `<div class="card qz-last">آخر اختبار: <strong>${lastHist.percentage}٪</strong> (${AR(lastHist.score)} من ${AR(lastHist.total)} صحيحة) · ${new Date(lastHist.date).toLocaleDateString('ar-SY')}</div>` : ''}
+      <div class="card stack">
+        <h3 style="text-align:center">اختر نطاق الاختبار</h3>
+        <button class="btn qz-scope" type="button" data-scope="juz">أجزاء محددة</button>
+        <button class="btn qz-scope" type="button" data-scope="surahs">سور محددة</button>
+        <button class="btn qz-scope" type="button" data-scope="all">كل القرآن</button>
+      </div></div>`;
+    $$('.qz-scope', root).forEach(b => b.onclick = () => {
+      scope = b.dataset.scope;
+      if (scope === 'juz') renderJuzSelector();
+      else if (scope === 'surahs') renderSurahSelector();
+      else { selectedSurahs = Array.from({ length: 114 }, (_, i) => i + 1); renderSetup2(); }
+    });
+  }
+
+  function renderJuzSelector() {
+    root.innerHTML = `<div class="stack">${head('اختر الأجزاء', 'يمكنك اختيار أكثر من جزء')}
+      <div class="card stack">
+        <div class="qz-juz-grid">${Array.from({ length: 30 }, (_, i) => i + 1).map(j => `<button class="btn small${selectedJuzs.includes(j) ? ' primary' : ''}" type="button" data-juz="${j}">الجزء ${AR(j)}</button>`).join('')}</div>
+        <p class="muted" style="text-align:center;margin:0">تم اختيار <strong>${AR(selectedJuzs.length)}</strong> أجزاء</p>
+        <div class="row"><button class="btn small" type="button" id="qz-j-all" style="flex:1">تحديد الكل</button>
+        <button class="btn small" type="button" id="qz-j-none" style="flex:1">إلغاء الكل</button></div>
+        <div class="row"><button class="btn" type="button" id="qz-j-back" style="flex:1">رجوع</button>
+        <button class="btn primary" type="button" id="qz-j-ok" style="flex:2" ${selectedJuzs.length ? '' : 'disabled'}>تأكيد الأجزاء (${AR(selectedJuzs.length)})</button></div>
+      </div></div>`;
+    $('#qz-j-all').onclick = () => { selectedJuzs = Array.from({ length: 30 }, (_, i) => i + 1); renderJuzSelector(); };
+    $('#qz-j-none').onclick = () => { selectedJuzs = []; renderJuzSelector(); };
+    $$('[data-juz]', root).forEach(b => b.onclick = () => {
+      const j = +b.dataset.juz;
+      selectedJuzs = selectedJuzs.includes(j) ? selectedJuzs.filter(x => x !== j) : [...selectedJuzs, j];
+      renderJuzSelector();
+    });
+    $('#qz-j-back').onclick = () => { selectedJuzs = []; renderSetup1(); };
+    $('#qz-j-ok').onclick = () => {
+      if (!selectedJuzs.length) return;
+      const set = new Set();
+      selectedJuzs.forEach(j => (QUIZ_JUZ_MAP[j] || []).forEach(id => set.add(id)));
+      selectedSurahs = [...set].sort((a, b) => a - b);
+      renderSetup2();
+    };
+  }
+
+  function renderSurahSelector() {
+    root.innerHTML = `<div class="stack">${head('اختر السور', `تم تحديد ${AR(selectedSurahs.length)} سورة`)}
+      <div class="card stack">
+        <div class="row"><button class="btn small" type="button" id="qz-s-all" style="flex:1">تحديد الكل</button>
+        <button class="btn small" type="button" id="qz-s-none" style="flex:1">إلغاء الكل</button></div>
+        <div class="qz-surah-list">${meta.map(s => `<button class="qz-surah${selectedSurahs.includes(s.id) ? ' sel' : ''}" type="button" data-id="${s.id}">
+          <span class="qz-s-num">${AR(s.id)}</span><span class="qz-s-name">${s.name}</span>
+          <span class="muted">${s.type} · ${AR(s.versesCount)} آية</span>${selectedSurahs.includes(s.id) ? '<span class="qz-check">✓</span>' : ''}</button>`).join('')}</div>
+        <div class="row"><button class="btn" type="button" id="qz-s-back" style="flex:1">رجوع</button>
+        <button class="btn primary" type="button" id="qz-s-ok" style="flex:2" ${selectedSurahs.length ? '' : 'disabled'}>التالي (${AR(selectedSurahs.length)} سورة)</button></div>
+      </div></div>`;
+    $('#qz-s-all').onclick = () => { selectedSurahs = meta.map(s => s.id); renderSurahSelector(); };
+    $('#qz-s-none').onclick = () => { selectedSurahs = []; renderSurahSelector(); };
+    $$('.qz-surah', root).forEach(b => b.onclick = () => {
+      const id = +b.dataset.id;
+      selectedSurahs = selectedSurahs.includes(id) ? selectedSurahs.filter(x => x !== id) : [...selectedSurahs, id];
+      renderSurahSelector();
+    });
+    $('#qz-s-back').onclick = () => { selectedSurahs = []; renderSetup1(); };
+    $('#qz-s-ok').onclick = () => {
+      if (!selectedSurahs.length) { toast('اختر سورة واحدة على الأقل'); return; }
+      renderSetup2();
+    };
+  }
+
+  function renderSetup2() {
+    let enabled = new Set(settings.activeTypes);
+    if (scope === 'surahs' && selectedSurahs.length < 3) { enabled.delete(4); enabled.delete(5); }
+    const scopeLabel = scope === 'all' ? 'كل القرآن' : scope === 'juz' ? `${AR(selectedJuzs.length)} أجزاء` : `${AR(selectedSurahs.length)} سورة`;
+    root.innerHTML = `<div class="stack">${head('اختر أنواع الأسئلة', `النطاق: ${scopeLabel}`)}
+      <div class="card stack">
+        <div class="row"><button class="btn small" type="button" id="qz-t-all" style="flex:1">تحديد الكل</button>
+        <button class="btn small" type="button" id="qz-t-none" style="flex:1">إلغاء الكل</button></div>
+        <div class="qz-types">${QUIZ_TYPES.map(t => `<button class="qz-type" type="button" data-type="${t.id}">
+          <span>${t.text}</span><span class="qz-toggle${enabled.has(t.id) ? ' on' : ''}" aria-hidden="true"><i></i></span></button>`).join('')}</div>
+        <div class="qz-fields">
+          <label>عدد الأسئلة<input id="qz-count" type="number" inputmode="numeric" min="5" max="200" value="${settings.count}"></label>
+          <label>الوقت لكل سؤال (ثانية)<input id="qz-time" type="number" inputmode="numeric" min="5" max="60" value="${settings.time}"></label>
+        </div>
+        <div class="row"><button class="btn" type="button" id="qz-b-back" style="flex:1">رجوع</button>
+        <button class="btn primary" type="button" id="qz-start" style="flex:2">ابدأ الاختبار</button></div>
+      </div></div>`;
+    $$('.qz-type', root).forEach(b => b.onclick = () => {
+      const id = +b.dataset.type;
+      if (enabled.has(id)) enabled.delete(id); else enabled.add(id);
+      $('.qz-toggle', b).classList.toggle('on', enabled.has(id));
+    });
+    $('#qz-t-all').onclick = () => { enabled = new Set(QUIZ_TYPES.map(t => t.id)); $$('.qz-toggle', root).forEach(t => t.classList.add('on')); };
+    $('#qz-t-none').onclick = () => { enabled = new Set(); $$('.qz-toggle', root).forEach(t => t.classList.remove('on')); };
+    $('#qz-b-back').onclick = () => { if (scope === 'juz') renderJuzSelector(); else if (scope === 'surahs') renderSurahSelector(); else renderSetup1(); };
+    $('#qz-start').onclick = () => {
+      if (!enabled.size) { toast('اختر نوع سؤال واحد على الأقل'); return; }
+      settings = {
+        count: Math.max(5, Math.min(200, parseInt($('#qz-count').value, 10) || 30)),
+        time: Math.max(5, Math.min(60, parseInt($('#qz-time').value, 10) || 15)),
+        activeTypes: [...enabled]
+      };
+      store.set('quiz:settings', settings);
+      startQuiz();
+    };
+  }
+
+  async function startQuiz() {
+    stopped = false; stopCount = 0; qIndex = 0; score = 0; mistakes = [];
+    root.innerHTML = `<div class="stack">${head('اختبارات القرآن')}
+      <div class="card" style="text-align:center"><div class="loading" role="status" aria-label="جارٍ التحميل"><i></i></div><p class="muted">جارٍ تحميل الأسئلة…</p></div></div>`;
+    let guard = 0;
+    questions = [];
+    const max = Math.min(settings.count, 200);
+    while (questions.length < max && guard++ < max * 6) {
+      const type = settings.activeTypes[Math.floor(Math.random() * settings.activeTypes.length)];
+      try { const q = await quizBuildQuestion(type, selectedSurahs, meta); if (q) questions.push(q); }
+      catch (e) { console.error(e); }
+      if (stopped) return;
+    }
+    if (!questions.length) {
+      root.innerHTML = `<div class="stack">${head('اختبارات القرآن')}<div class="card stack"><p class="muted" style="margin:0">لا توجد أسئلة متاحة للنطاق المحدد.</p><button class="btn primary" type="button" id="qz-back-setup">إعداد اختبار جديد</button></div></div>`;
+      $('#qz-back-setup').onclick = renderSetup1;
+      return;
+    }
+    showQuestion();
+  }
+
+  function showQuestion() {
+    if (stopped || qIndex >= questions.length) { endQuiz(); return; }
+    const q = questions[qIndex];
+    root.innerHTML = `<div class="stack">${head('اختبارات القرآن')}
+      <div class="card stack">
+        <div class="qz-top"><span class="num">${AR(qIndex + 1)} / ${AR(questions.length)}</span>
+          <span class="qz-timer" id="qz-timer"></span>
+          <button class="btn small" type="button" id="qz-stop">إيقاف</button></div>
+        <div class="qz-prog"><i style="width:${(qIndex / questions.length * 100).toFixed(1)}%"></i></div>
+        <div class="qz-prompt">${q.prompt}</div>
+        <div class="qz-answers">${q.answers.map((a, i) => `<button class="qz-answer" type="button" data-i="${i}">${a}</button>`).join('')}</div>
+      </div></div>`;
+    $('#qz-stop').onclick = () => {
+      stopCount++;
+      const b = $('#qz-stop');
+      if (stopCount >= 2) { stopped = true; endQuiz(); }
+      else {
+        b.textContent = 'اضغط مرة أخرى للإيقاف';
+        b.classList.add('danger');
+        setTimeout(() => { if (stopCount === 1) { stopCount = 0; b.textContent = 'إيقاف'; b.classList.remove('danger'); } }, 2000);
+      }
+    };
+    $$('.qz-answer', root).forEach(b => b.onclick = () => markAnswer(+b.dataset.i));
+    startTimer(settings.time);
+  }
+
+  function startTimer(seconds) {
+    let left = seconds;
+    const paintT = () => {
+      const el = $('#qz-timer');
+      if (!el) return;
+      el.textContent = quizFmtTime(left);
+      el.style.color = left <= 5 ? '#E74C3C' : left <= 10 ? '#E67E22' : 'var(--accent)';
+    };
+    paintT();
+    clearInterval(timerInt);
+    timerInt = setInterval(() => {
+      left--;
+      paintT();
+      if (left <= 0) { clearInterval(timerInt); markAnswer(-1); }
+    }, 1000);
+  }
+
+  function markAnswer(selected) {
+    clearInterval(timerInt);
+    const q = questions[qIndex];
+    if (!q) return;
+    const ok = selected === q.correct;
+    if (ok) score++;
+    else mistakes.push({ q, user: selected, correct: q.correct });
+    $$('.qz-answer', root).forEach((b, i) => {
+      b.disabled = true;
+      if (i === q.correct) b.classList.add('correct');
+      else if (i === selected) b.classList.add('wrong');
+    });
+    advanceTO = setTimeout(() => { qIndex++; showQuestion(); }, 1100);
+  }
+
+  function endQuiz() {
+    clearTimers();
+    const total = questions.length, pct = total ? Math.round(score / total * 100) : 0;
+    let grade = 'ضعيف', color = '#E74C3C';
+    if (pct >= 90) { grade = 'ممتاز'; color = '#2ECC71'; }
+    else if (pct >= 75) { grade = 'جيد جدًا'; color = '#2ECC71'; }
+    else if (pct >= 60) { grade = 'جيد'; color = '#E67E22'; }
+    const hist = store.get('quiz:history', []) || [];
+    hist.push({ date: new Date().toISOString(), score, total, percentage: pct });
+    store.set('quiz:history', hist.slice(-20));
+    const stripTags = h => h.replace(/<[^>]*>/g, '');
+    root.innerHTML = `<div class="stack">${head('نتيجة الاختبار')}
+      <div class="card stack" style="text-align:center">
+        <div class="qz-score" style="color:${color};border-color:${color}">${AR(pct)}٪</div>
+        <h2 style="color:${color};margin:0">${grade}</h2>
+        <p style="margin:0">أجبت على <strong>${AR(score)}</strong> من <strong>${AR(total)}</strong> إجابة صحيحة</p>
+        ${mistakes.length ? `<p class="muted" style="margin:0">عدد الأخطاء: ${AR(mistakes.length)}</p>` : '<p style="color:#2ECC71;margin:0">إجابة كاملة صحيحة، ما شاء الله!</p>'}
+        <div class="row"><button class="btn primary" type="button" id="qz-retry" style="flex:1">إعادة الاختبار</button>
+        <button class="btn" type="button" id="qz-new" style="flex:1">اختبار جديد</button></div>
+        <a class="btn" href="#/">العودة للرئيسية</a>
+      </div>
+      ${mistakes.length ? `<div class="card stack"><h3>مراجعة الأخطاء</h3>${mistakes.map((m, i) => `<div class="qz-mistake">
+          <div class="qz-m-prompt">${m.q.prompt}</div>
+          <div>إجابتك: <strong class="qz-wrong-t">${m.user >= 0 ? stripTags(m.q.answers[m.user]) : 'انتهى الوقت'}</strong></div>
+          <div>الصحيحة: <strong class="qz-right-t">${stripTags(m.q.answers[m.correct])}</strong></div>
+        </div>`).join('')}</div>` : ''}
+    </div>`;
+    $('#qz-retry').onclick = () => startQuiz();
+    $('#qz-new').onclick = () => renderSetup1();
+  }
+
+  renderSetup1();
+  return () => { stopped = true; clearTimers(); };
+}
+
+/* =====================================================================
    Profile ("ملفي"): account, settings, developer, privacy, about
    ===================================================================== */
 const GOOGLE_CLIENT_ID = '124871052169-t1q5cfaln855act6btprksv24bbvgllm.apps.googleusercontent.com';   // Google OAuth Web Client ID — "Sign in with Google"
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const DEV = { name: 'Ali Haj Hussain', phone: '+963956783552', phoneShown: '+963 956 783 552',
   insta: 'https://www.instagram.com/b_xl.rs' };
 

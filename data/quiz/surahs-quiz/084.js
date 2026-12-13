@@ -1,0 +1,38 @@
+window.QUIZ_SURAH_DATA = window.QUIZ_SURAH_DATA || {};
+window.QUIZ_SURAH_DATA[84] = {
+  id: 84,
+  name: "الإنشقاق",
+  versesCount: 25,
+  type: "مكية",
+  orderInMushaf: 84,
+  famousNames: [],
+  pageStart: 589,
+  pageEnd: 590,
+  verses: [
+    { num: 1, page: 589, position: "top-right" },
+    { num: 2, page: 589, position: "top-left" },
+    { num: 3, page: 589, position: "mid-right" },
+    { num: 4, page: 589, position: "mid-left" },
+    { num: 5, page: 589, position: "bottom-right" },
+    { num: 6, page: 589, position: "bottom-left" },
+    { num: 7, page: 590, position: "top-right" },
+    { num: 8, page: 590, position: "top-left" },
+    { num: 9, page: 590, position: "mid-right" },
+    { num: 10, page: 590, position: "mid-left" },
+    { num: 11, page: 590, position: "bottom-right" },
+    { num: 12, page: 590, position: "bottom-left" },
+    { num: 13, page: 591, position: "top-right" },
+    { num: 14, page: 591, position: "top-left" },
+    { num: 15, page: 591, position: "mid-right" },
+    { num: 16, page: 591, position: "mid-left" },
+    { num: 17, page: 591, position: "bottom-right" },
+    { num: 18, page: 591, position: "bottom-left" },
+    { num: 19, page: 592, position: "top-right" },
+    { num: 20, page: 592, position: "top-left" },
+    { num: 21, page: 592, position: "mid-right" },
+    { num: 22, page: 592, position: "mid-left" },
+    { num: 23, page: 592, position: "bottom-right" },
+    { num: 24, page: 592, position: "bottom-left" },
+    { num: 25, page: 593, position: "top-right" }
+  ]
+};
