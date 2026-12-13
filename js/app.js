@@ -418,6 +418,112 @@ function downloadAdhan(id, onProgress) {
 /* Silent preload (selection / prayer-time): same download, no UI callback. */
 function preloadAdhan(id) { return downloadAdhan(id); }
 
+/* =====================================================================
+   Offline media (adhans + full-surah recitations) — Cache Storage
+   No backend, no account sync: files are saved on the device in a
+   dedicated cache ('ams-media-v1') that the Service Worker never wipes.
+   Why the old download was unreliable: cdn.aladhan.com sends no CORS
+   headers, so a page fetch+blob fails; and the <audio> element streams
+   with Range requests, whose partial (206) responses used to be cached
+   under the full URL and could never play a whole file offline.
+   cacheMediaFile() tries a CORS fetch first (real progress + a readable
+   response the SW can slice for Range requests) and falls back to a
+   no-CORS cache.add (opaque response, still plays offline). The SW
+   (sw.js) serves cached audio and never caches partial responses.
+   ===================================================================== */
+const MEDIA_CACHE = 'ams-media-v1';
+const mediaCache = () => caches.open(MEDIA_CACHE);
+const mediaBusy = new Set(); /* urls currently downloading */
+async function cacheMediaFile(url, onProgress) {
+  if (!('caches' in window)) return false;
+  try { if (await (await mediaCache()).match(url)) return true; } catch { return false; }
+  if (mediaBusy.has(url)) return false;
+  mediaBusy.add(url);
+  try {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('http ' + res.status);
+      const total = +res.headers.get('content-length') || 0;
+      if (!res.body || !total) {
+        const blob = await res.blob();
+        await (await mediaCache()).put(url, new Response(blob, { headers: { 'Content-Type': 'audio/mpeg' } }));
+      } else {
+        const reader = res.body.getReader();
+        const chunks = []; let got = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value); got += value.length;
+          if (onProgress) onProgress(Math.min(100, Math.round(got / total * 100)));
+        }
+        const blob = new Blob(chunks, { type: 'audio/mpeg' });
+        await (await mediaCache()).put(url, new Response(blob, { headers: { 'Content-Type': 'audio/mpeg' } }));
+      }
+      if (onProgress) onProgress(100);
+      return true;
+    } catch {
+      /* no CORS headers (e.g. cdn.aladhan.com): opaque download, no progress */
+      try { await (await mediaCache()).add(new Request(url, { mode: 'no-cors' })); return true; }
+      catch { return false; }
+    }
+  } finally { mediaBusy.delete(url); }
+}
+const isMediaCached = async url => { try { return !!(await (await mediaCache()).match(url)); } catch { return false; } };
+
+/* --- Adhan downloads (persisted under ams:adhans:downloaded) --- */
+const adhansDownloaded = () => store.get('adhans:downloaded', []);
+const isAdhanDownloaded = id => adhansDownloaded().includes(id);
+function markAdhanDownloaded(id) {
+  const list = adhansDownloaded();
+  if (!list.includes(id)) { list.push(id); store.set('adhans:downloaded', list); }
+}
+async function downloadAdhanFile(id) {
+  const a = adhanById(id);
+  if (!a || a.chime || a.id === 'local') return false;
+  if (isAdhanDownloaded(id)) return true;
+  ADH.dlId = id; ADH.pct = -1; adhanEvent();
+  let ok = false;
+  for (const u of a.urls) {
+    if (await cacheMediaFile(new URL(u, document.baseURI).href, pct => { ADH.pct = pct; adhanEvent(); })) { ok = true; break; }
+  }
+  ADH.dlId = null; ADH.pct = -1;
+  if (ok) markAdhanDownloaded(id);
+  adhanEvent();
+  return ok;
+}
+/* After an adhan plays once, save it quietly so it works offline next time. */
+function ensureAdhanCached(id) {
+  const a = adhanById(id);
+  if (!a || a.chime || a.id === 'local' || isAdhanDownloaded(id)) return;
+  cacheMediaFile(new URL(a.urls[0], document.baseURI).href)
+    .then(ok => { if (ok) { markAdhanDownloaded(id); adhanEvent(); } })
+    .catch(() => {});
+}
+
+/* --- Recitation downloads (persisted under ams:rec:downloaded) --- */
+const recKey = (recId, n) => `${recId}:${n}`;
+const recsDownloaded = () => store.get('rec:downloaded', []);
+const isRecDownloaded = (recId, n) => recsDownloaded().includes(recKey(recId, n));
+function markRecDownloaded(recId, n) {
+  const list = recsDownloaded(); const k = recKey(recId, n);
+  if (!list.includes(k)) { list.push(k); store.set('rec:downloaded', list); }
+  spEvent();
+}
+const recDlBusy = new Set();
+/* A surah listened to once is saved in the background, so it plays offline afterwards. */
+function ensureRecCached(rec, n) {
+  if (isRecDownloaded(rec.id, n)) return;
+  cacheMediaFile(new URL(recUrl(rec, n), document.baseURI).href)
+    .then(ok => { if (ok) markRecDownloaded(rec.id, n); })
+    .catch(() => {});
+}
+async function downloadRecitation(rec, n) {
+  if (isRecDownloaded(rec.id, n)) return true;
+  const ok = await cacheMediaFile(new URL(recUrl(rec, n), document.baseURI).href);
+  if (ok) markRecDownloaded(rec.id, n);
+  return ok;
+}
+
 const ADH = { id: null, loading: false, preview: false, dlId: null, pct: -1 };
 const adhanEvent = () => window.dispatchEvent(new Event('adhanchange'));
 let adhanTimer = null;
@@ -475,7 +581,7 @@ async function playAdhan(label = 'الأذان', id = S.adhanId, preview = false
   if (adhanReadyId === a.id && adhanReady) await adhanReady;
   const r = await tryAdhanUrls(a);
   if (r === 'abort') return;
-  if (r === true) { BAD_ADHAN.delete(a.id); showAdhanBar(true, label); return; }
+  if (r === true) { BAD_ADHAN.delete(a.id); showAdhanBar(true, label); ensureAdhanCached(a.id); return; }
   if (r === 'blocked') {            // the browser needs a tap before it lets audio play
     ADH.loading = false; adhanEvent();
     showAdhanBar(true, label, () => adhanAudio.play().catch(() => {}));
@@ -756,7 +862,7 @@ async function viewToday(root) {
     <div class="scene" id="scene"></div>
     <div class="hero-photo" id="hero-photo"></div>
     <div class="hero-photo" id="hero-photo2"></div>
-    <div class="hero-meta" id="hero-meta" hidden><div class="hero-cap"><span id="hero-cap-name"></span><span aria-hidden="true">·</span><span id="hero-cap-phase"></span></div><div class="hero-credit" id="hero-credit"></div></div>
+    <div class="hero-meta" id="hero-meta" hidden><div class="hero-cap"><span id="hero-cap-name"></span><span aria-hidden="true">·</span><span id="hero-cap-phase"></span></div></div>
     <div class="hero-info">
       <div class="hero-date"><b>${hijri}</b> · ${greg}</div>
       <div class="hero-lbl" id="nx-lbl"></div>
@@ -781,8 +887,8 @@ async function viewToday(root) {
         <a class="tool" href="#/duas"><span class="mi">${TOOL_ICONS.duas}</span>الأدعية</a>
         <a class="tool" href="#/recitations"><span class="mi">${TOOL_ICONS.recite}</span>التلاوات</a>
         <a class="tool" href="#/tasbih"><span class="mi">${TOOL_ICONS.tasbih}</span>التسبيح</a>
-        <a class="tool" href="#/quiz"><span class="mi">${TOOL_ICONS.quiz}</span>الاختبارات</a>
         <a class="tool" href="${last ? `#/surah/${last.s}/${last.a}` : '#/quran'}"><span class="mi">${TOOL_ICONS.quran}</span>${last ? 'تابع القراءة' : 'ابدأ القراءة'}</a>
+        <a class="tool" href="#/quiz"><span class="mi">${TOOL_ICONS.quiz}</span>الاختبارات</a>
       </div>
     </section>
   </div>`;
@@ -896,7 +1002,22 @@ audio.preload = 'auto';
 const P = { s: 0, a: 0, playing: false, bismPending: false, autoStart: null };
 const ayahUrl = (s, a) => `https://everyayah.com/data/${S.reciter}/${pad(s, 3)}${pad(a, 3)}.mp3`;
 const bmKey = (s, a) => `${s}:${a}`;
-const isBm = (s, a) => (store.get('bookmarks', [])).includes(bmKey(s, a));
+/* Ayah bookmarks, stored as [{s, a, t}] under ams:bookmarks. Older versions
+   stored plain "s:a" strings; they are migrated to objects on read (t = 0). */
+function getBookmarks() {
+  const raw = store.get('bookmarks', []);
+  if (!Array.isArray(raw)) return [];
+  let migrated = false;
+  const list = raw.map(x => {
+    if (typeof x === 'string') { const [s, a] = x.split(':').map(Number); migrated = true; return { s, a, t: 0 }; }
+    return x && Number.isFinite(x.s) && Number.isFinite(x.a) ? { s: x.s, a: x.a, t: x.t || 0 } : null;
+  }).filter(Boolean);
+  if (migrated) store.set('bookmarks', list);
+  return list;
+}
+const setBookmarks = list => store.set('bookmarks', list);
+const bmSet = () => new Set(getBookmarks().map(b => bmKey(b.s, b.a)));
+const isBm = (s, a) => bmSet().has(bmKey(s, a));
 /* Favorite surahs (separate from ayah bookmarks). Stored as an array of surah numbers under ams:favSurahs. */
 const isFavSurah = id => (store.get('favSurahs', [])).includes(id);
 function toggleFavSurah(id) {
@@ -1007,11 +1128,11 @@ function jumpSurah(delta) {
 $('#pl-prevs').onclick = () => jumpSurah(-1);
 $('#pl-nexts').onclick = () => jumpSurah(1);
 $('#pl-bm').onclick = () => {
-  const list = store.get('bookmarks', []);
+  const list = getBookmarks();
   const k = bmKey(P.s, P.a);
-  const i = list.indexOf(k);
-  if (i >= 0) { list.splice(i, 1); toast('أُزيلت العلامة'); } else { list.push(k); toast('تم حفظ العلامة'); }
-  store.set('bookmarks', list);
+  const i = list.findIndex(b => bmKey(b.s, b.a) === k);
+  if (i >= 0) { list.splice(i, 1); toast('أُزيلت العلامة'); } else { list.push({ s: P.s, a: P.a, t: Date.now() }); toast('تم حفظ العلامة'); }
+  setBookmarks(list);
   $('#pl-bm').innerHTML = i >= 0 ? IC.bm : IC.bmOn;
   const el = $(`.sheet .ay[data-s="${P.s}"][data-a="${P.a}"]`);
   if (el) el.classList.toggle('bm', i < 0);
@@ -1027,7 +1148,6 @@ $('#pl-copy').onclick = async () => {
 async function viewQuran(root) {
   const q = await loadQuran();
   const last = store.get('last', null);
-  const bms = store.get('bookmarks', []);
 
   let seg = store.get('qseg', 'surah');
   root.innerHTML = `<div class="q-bar">
@@ -1055,12 +1175,10 @@ async function viewQuran(root) {
       html += `<a class="resume" href="#/surah/${last.s}/${last.a}"><div class="small">تابع القراءة</div>
         <div class="big">${surahName(s)}، الآية ${AR(last.a)}</div></a>`;
     }
-    html += `<a class="resume" href="#/quiz"><div class="small">اختبر حفظك وفهمك للقرآن</div>
-      <div class="big">اختبارات القرآن</div></a>`;
+    const bms = getBookmarks();
     if (bms.length) {
-      html += '<h2 class="sec">العلامات المحفوظة</h2>' + bms.slice().reverse().map(k => {
-        const [si, ai] = k.split(':').map(Number);
-        return `<a class="ayah-hit" href="#/surah/${si}/${ai}"><div class="q">${q[si - 1].v[ai - 1]}</div><div class="r">${surahName(q[si - 1])}، الآية ${AR(ai)}</div></a>`;
+      html += '<h2 class="sec">العلامات</h2>' + bms.slice().reverse().map(b => {
+        return `<div class="bm-row"><a class="ayah-hit" href="#/surah/${b.s}/${b.a}"><div class="q">${q[b.s - 1].v[b.a - 1]}</div><div class="r">${surahName(q[b.s - 1])}، الآية ${AR(b.a)}</div></a><button class="bm-del" data-bm="${bmKey(b.s, b.a)}" type="button" aria-label="حذف العلامة">✕</button></div>`;
       }).join('');
       html += '<h2 class="sec">السور</h2>';
     }
@@ -1128,6 +1246,14 @@ async function viewQuran(root) {
   $('#seg-juz').onclick = () => { seg = 'juz'; store.set('qseg', seg); paintSeg(); window.scrollTo(0, 0); };
   $('#seg-fav').onclick = () => { seg = 'fav'; store.set('qseg', seg); paintSeg(); window.scrollTo(0, 0); };
   res.addEventListener('click', e => {
+    const del = e.target.closest('.bm-del');
+    if (del) {
+      e.preventDefault(); e.stopPropagation();
+      setBookmarks(getBookmarks().filter(b => bmKey(b.s, b.a) !== del.dataset.bm));
+      toast('أُزيلت العلامة');
+      renderDefault();
+      return;
+    }
     const btn = e.target.closest('.fav-btn');
     if (!btn) return;
     e.preventDefault(); e.stopPropagation();
@@ -1178,7 +1304,7 @@ async function viewPage(root, p, focus) {
 
   function pageHTML(pn) {
     const a0 = PAGES.p[pn - 1], a1 = pn < 604 ? PAGES.p[pn] - 1 : 6236;
-    const bms = store.get('bookmarks', []);
+    const bms = bmSet();
     const chunks = [];
     let flow = '';
     for (let id = a0; id <= a1; id++) {
@@ -1190,7 +1316,7 @@ async function viewPage(root, p, focus) {
         if (sn !== 1 && sn !== 9) chunks.push(`<div class="bism">${BISM}</div>`);
       }
       const words = sr.v[an - 1].split(' ').map((w, i) => `<span class="w" data-w="${i}">${w}</span>`).join(' ');
-      flow += `<span class="ay${bms.includes(bmKey(sn, an)) ? ' bm' : ''}" data-s="${sn}" data-a="${an}">${words} <span class="mk">﴿${AR(an)}﴾</span></span> `;
+      flow += `<span class="ay${bms.has(bmKey(sn, an)) ? ' bm' : ''}" data-s="${sn}" data-a="${an}">${words} <span class="mk">﴿${AR(an)}﴾</span></span> `;
     }
     if (flow) chunks.push(`<p class="flow">${flow}</p>`);
     const [fs] = ayahAt(a0);
@@ -1749,6 +1875,7 @@ function playSurah(rec, n) {
   sAudio.src = recUrl(rec, n);
   sAudio.playbackRate = SP.rate;
   sAudio.play().catch(() => toast('تعذّر تشغيل هذه التلاوة. تحقق من اتصال الإنترنت.'));
+  ensureRecCached(rec, n); /* listened once → saved for offline */
   el.hidden = false;
   document.body.classList.add('has-splayer');
   paintSP(); spEvent();
@@ -1812,24 +1939,48 @@ async function viewRecitationReciter(root, id) {
     <div class="rec-head"><div class="rec-av" aria-hidden="true">${rec.name.charAt(0)}</div>
       <div><h1>${rec.name}</h1><p class="muted" style="margin:2px 0 0">${rec.note}، ${AR(rec.surahs.length)} سورة</p></div></div>
     <button class="btn primary" id="play-all" type="button">▶ تشغيل الكل</button>
+    <p class="muted" style="font-size:12.5px;margin:0">زر ⬇ بجانب كل سورة يحفظها على جهازك فتعمل دون إنترنت، والسورة التي تستمع إليها تُحفَظ تلقائيًا.</p>
     ${rec.warn ? `<div class="notice"><span>${rec.warn}</span></div>` : ''}
     <ul class="surah-list" id="rec-surahs">${rec.surahs.map(n => { const s = q[n - 1]; return `<li>
       <button class="sr" data-n="${n}" type="button">
         <div class="s-num"><span>${AR(n)}</span></div>
         <div class="s-grow"><div class="s-name">${s.n}</div><div class="s-meta">${s.ty === 1 ? 'مكية' : 'مدنية'}، ${AR(s.v.length)} آية</div></div>
-        <span class="sr-play" aria-hidden="true">▶</span></button></li>`; }).join('')}</ul>
+        <span class="sr-play" aria-hidden="true">▶</span></button>
+      <button class="rec-dl" data-n="${n}" type="button" aria-label="تحميل سورة ${s.n} للاستماع دون إنترنت">⬇</button></li>`; }).join('')}</ul>
   </div>`;
 
-  const paint = () => $$('.sr', root).forEach(b => {
+  const paint = () => {
+    $$('.sr', root).forEach(b => {
     const on = SP.rec === rec && SP.n === +b.dataset.n;
     b.classList.toggle('on', on);
     $('.sr-play', b).textContent = on && SP.playing ? '⏸' : '▶';
   });
+    $$('.rec-dl', root).forEach(b => {
+      const n = +b.dataset.n, k = recKey(rec.id, n);
+      const busy = recDlBusy.has(k), saved = isRecDownloaded(rec.id, n);
+      b.disabled = busy;
+      b.textContent = busy ? '↻' : (saved ? '✓' : '⬇');
+      b.classList.toggle('done', saved && !busy);
+    });
+  };
   const tap = n => {
     if (SP.rec === rec && SP.n === n) { if (sAudio.paused) sAudio.play().catch(() => {}); else sAudio.pause(); }
     else playSurah(rec, n);
   };
-  $('#rec-surahs').addEventListener('click', e => { const b = e.target.closest('.sr'); if (b) tap(+b.dataset.n); });
+  $('#rec-surahs').addEventListener('click', async e => {
+    const dl = e.target.closest('.rec-dl');
+    if (dl) {
+      const n = +dl.dataset.n, k = recKey(rec.id, n);
+      if (isRecDownloaded(rec.id, n)) { toast('هذه السورة محفوظة — تعمل دون إنترنت'); return; }
+      if (recDlBusy.has(k)) return;
+      recDlBusy.add(k); paint();
+      const ok = await downloadRecitation(rec, n);
+      recDlBusy.delete(k); paint();
+      toast(ok ? 'تم حفظ السورة — تعمل دون إنترنت' : 'تعذّر التحميل. تحقق من الاتصال.');
+      return;
+    }
+    const b = e.target.closest('.sr'); if (b) tap(+b.dataset.n);
+  });
   $('#play-all').onclick = () => playSurah(rec, rec.surahs[0]);
   window.addEventListener('splayerchange', paint);
   paint();
@@ -2220,7 +2371,6 @@ function startHeroRotation(heroEl) {
     if (!lm || !meta) return;
     $('#hero-cap-name', heroEl).textContent = lm.name + ' — ' + lm.place;
     $('#hero-cap-phase', heroEl).textContent = HERO_PHASE_AR[document.documentElement.dataset.phase] || '';
-    $('#hero-credit', heroEl).textContent = 'الصورة: ' + lm.credit + ' عبر Wikimedia Commons';
   };
   updateHeroCap = showCap;
   const probe = url => new Promise(res => {
@@ -2655,7 +2805,7 @@ function viewAdhans(root) {
         <button class="adhan-dl" type="button" aria-label="تحميل ${a.name}">⬇</button>
         <button class="adhan-sel" type="button"></button>
       </div>`).join('')}</div>
-    <p class="muted" style="font-size:12.5px;margin:0">التسجيلات تُبَثّ من موقع AlAdhan.com (Islamic Network) وتحتاج اتصالًا بالإنترنت. إذا تعذّر تحميل أذان يظهر عليه «تعذّر التحميل»، وتُشغَّل نغمة التنبيه القصيرة. حقوق التسجيلات لمؤذّنيها.</p>
+    <p class="muted" style="font-size:12.5px;margin:0">التسجيلات تُبَثّ من موقع AlAdhan.com (Islamic Network) وتحتاج اتصالًا بالإنترنت. إذا تعذّر تحميل أذان يظهر عليه «تعذّر التحميل»، وتُشغَّل نغمة التنبيه القصيرة. الأذان الذي تحمّله بزر ⬇ يُحفَظ على جهازك (✓) ويُشغَّل دون إنترنت، والأذان الذي تستمع إليه يُحفَظ تلقائيًا. حقوق التسجيلات لمؤذّنيها.</p>
   </div>`;
   const paint = () => $$('.adhan-item', root).forEach(el => {
     const id = el.dataset.id, a = adhanById(id), on = ADH.id === id, sel = S.adhanId === id;
@@ -2672,7 +2822,9 @@ function viewAdhans(root) {
     dl.hidden = !!(a.chime || a.id === 'local');
     const downloading = ADH.dlId === id && !loading && ADH.pct < 100;
     dl.disabled = downloading;
-    dl.textContent = downloading ? '↻' : '⬇';
+    const saved = isAdhanDownloaded(id);
+    dl.textContent = downloading ? '↻' : (saved ? '✓' : '⬇');
+    dl.classList.toggle('done', saved && !downloading);
     const prog = $('.adhan-prog', el), bar = prog.querySelector('i');
     if (downloading) {
       prog.hidden = false;
@@ -2690,8 +2842,10 @@ function viewAdhans(root) {
     if (!item) return;
     const id = item.dataset.id, a = adhanById(id);
     if (e.target.closest('.adhan-dl')) {
-      const ok = await downloadAdhan(id);
-      if (ok) playAdhan('تجربة: ' + a.name, id, true);
+      if (isAdhanDownloaded(id)) { playAdhan('تجربة: ' + a.name, id, true); return; }
+      const ok = await downloadAdhanFile(id);
+      if (ok) { toast('تم حفظ الأذان — يعمل دون إنترنت'); playAdhan('تجربة: ' + a.name, id, true); }
+      else toast('تعذّر تحميل الأذان. تحقق من الاتصال.');
       return;
     }
     if (e.target.closest('.adhan-play')) {
@@ -2703,6 +2857,20 @@ function viewAdhans(root) {
   });
   window.addEventListener('adhanchange', paint);
   paint();
+  /* prune "downloaded" flags whose file is no longer in the media cache
+     (e.g. the browser cleared storage) so ✓ never lies */
+  (async () => {
+    const saved = adhansDownloaded();
+    if (!saved.length) return;
+    const keep = [];
+    for (const id of saved) {
+      const a = adhanById(id);
+      let has = false;
+      for (const u of (a?.urls || [])) { if (await isMediaCached(new URL(u, document.baseURI).href)) { has = true; break; } }
+      if (has) keep.push(id);
+    }
+    if (keep.length !== saved.length) { store.set('adhans:downloaded', keep); paint(); }
+  })();
   /* no preload on open: the chosen adhan downloads when played, or 5 min before prayer (scheduleAdhan) */
   return () => { window.removeEventListener('adhanchange', paint); if (ADH.preview) stopAdhan(); };
 }
@@ -3161,7 +3329,7 @@ async function viewQuiz(root) {
    Profile ("ملفي"): account, settings, developer, privacy, about
    ===================================================================== */
 const GOOGLE_CLIENT_ID = '124871052169-t1q5cfaln855act6btprksv24bbvgllm.apps.googleusercontent.com';   // Google OAuth Web Client ID — "Sign in with Google"
-const APP_VERSION = '1.2.0';
+const APP_VERSION = '1.3.0';
 const DEV = { name: 'Ali Haj Hussain', phone: '+963956783552', phoneShown: '+963 956 783 552',
   insta: 'https://www.instagram.com/b_xl.rs' };
 

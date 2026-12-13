@@ -150,7 +150,7 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; 
    Home: hero (Haram scene) + prayer list + date strip
    ===================================================================== */
 .hero {
-  position: relative; margin: 0 -16px; height: clamp(380px, 56vh, 450px);
+  position: relative; margin: 0 -16px; aspect-ratio: 16 / 9; height: auto; min-height: 340px;
   border-radius: 0 0 30px 30px; overflow: hidden; color: #fff; isolation: isolate;
   background: #0B1533;
 }
@@ -181,9 +181,9 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; 
 .hero-info { padding: 20px 20px 0; text-align: center; text-shadow: 0 1px 14px rgba(0, 0, 0, .35); }
 .hero-date { font-size: 14px; opacity: .92; }
 .hero-date b { font-weight: 600; }
-.hero-lbl { margin-top: 18px; font-size: 14px; opacity: .9; }
-.hero-name { font-family: var(--display); font-weight: 600; font-size: 40px; line-height: 1.25; }
-.hero-clock { font-size: 46px; font-weight: 500; letter-spacing: .01em; font-variant-numeric: tabular-nums; direction: ltr; line-height: 1.1; }
+.hero-lbl { margin-top: 10px; font-size: 14px; opacity: .9; }
+.hero-name { font-family: var(--display); font-weight: 600; font-size: 34px; line-height: 1.25; }
+.hero-clock { font-size: 38px; font-weight: 500; letter-spacing: .01em; font-variant-numeric: tabular-nums; direction: ltr; line-height: 1.1; }
 .hero-at { margin-top: 6px; font-size: 14px; opacity: .9; }
 .hero-at small, .p-time small { font-size: .62em; margin-inline-start: 3px; opacity: .85; font-weight: 500; }
 
@@ -520,7 +520,7 @@ body.has-player #view.reader, body.has-splayer #view.reader { padding-bottom: ca
 .rec-banner .mi { width: 44px; height: 44px; border-radius: 12px; background: var(--surface-2); display: grid; place-items: center; color: var(--accent); flex: none; }
 .rec-banner svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .surah-list .sr {
-  display: flex; width: 100%; align-items: center; gap: 14px; padding: 12px 2px;
+  display: flex; flex: 1; min-width: 0; align-items: center; gap: 14px; padding: 12px 2px;
   background: none; border: 0; border-bottom: 1px solid var(--line); text-align: start; color: inherit; font: inherit; cursor: pointer;
 }
 .sr .sr-play { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); color: var(--accent); flex: none; }
@@ -570,7 +570,7 @@ body.has-player #view.reader, body.has-splayer #view.reader { padding-bottom: ca
 /* ---------- Quran index top bar: Surahs | Juz ---------- */
 .q-bar {
   position: sticky; top: 0; z-index: 11; margin: -18px -16px 10px; padding: calc(18px + var(--safe-t)) 16px 10px;
-.q-bar .seg { grid-template-columns: repeat(3, 1fr); }
+.q-bar .seg { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   background: color-mix(in srgb, var(--bg) 94%, transparent);
   border-bottom: 1px solid var(--line);
   display: flex; flex-direction: column; gap: 10px;
@@ -606,8 +606,8 @@ body.has-player #view.reader, body.has-splayer #view.reader { padding-bottom: ca
 .flow { text-align: justify; text-align-last: right; }
 .sheet .ay { padding: 1px 2px; }
 
-.seg { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; gap: 4px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
-.seg button { border: 0; background: none; border-radius: 10px; min-height: 40px; font-family: var(--display); font-size: 16px; color: var(--muted); }
+.seg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 4px; gap: 4px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
+.seg button { border: 0; background: none; border-radius: 10px; min-height: 40px; min-width: 0; padding: 0 6px; white-space: nowrap; font-family: var(--display); font-size: 16px; color: var(--muted); }
 .seg button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .j-snip { font-family: var(--quran); font-size: 19px; line-height: 1.9; color: var(--text); opacity: .9; }
 
@@ -669,7 +669,9 @@ body[data-route="today"] .ab-btn, body[data-route="today"] .ab-chip { background
 body[data-route="today"] .ab-btn .dot { border-color: rgba(20, 20, 30, .9); }
 body[data-route="today"] #view { padding-top: 0; }
 .hero-info { padding-top: calc(var(--bar-h) + var(--safe-t) + 8px); }
-.hero { height: clamp(430px, 62vh, 520px); }
+/* 16:9 landscape hero (the photo is landscape, so it fills the frame with
+   `contain` and no crop); min-height keeps the countdown legible on phones */
+.hero { aspect-ratio: 16 / 9; height: auto; min-height: 300px; }
 .q-bar { top: calc(var(--bar-h) + var(--safe-t)); }
 
 /* =====================================================================
@@ -688,7 +690,6 @@ body[data-route="today"] #view { padding-top: 0; }
 .hero-meta { position: absolute; bottom: 10px; inset-inline-start: 12px; z-index: 2; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
 .hero-meta[hidden] { display: none; }
 .hero-cap { display: flex; gap: 6px; align-items: center; background: rgba(0, 0, 0, .45); color: #fff; font-size: 12.5px; font-weight: 500; padding: 5px 11px; border-radius: 999px; }
-.hero-credit { font-size: 10.5px; color: rgba(255, 255, 255, .8); text-shadow: 0 1px 6px rgba(0, 0, 0, .6); padding-inline-start: 4px; }
 @media (prefers-reduced-motion: reduce) { .hero-photo { transition: none; } }
 .hero.has-photo::before {
   background:
@@ -817,6 +818,15 @@ body.no-scroll { overflow: hidden; }
 @keyframes progSlide { from { margin-inline-start: -40%; } to { margin-inline-start: 100%; } }
 .adhan-dl { flex: none; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); border-radius: 12px; min-width: 40px; min-height: 40px; padding: 0 10px; font-size: 16px; }
 .adhan-dl:disabled { opacity: .65; cursor: wait; }
+.adhan-dl.done { color: var(--sage); border-color: var(--sage); }
+/* per-surah recitation download (next to the play row) */
+.rec-dl { flex: none; align-self: center; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); border-radius: 12px; min-width: 40px; min-height: 40px; padding: 0 10px; font-size: 16px; }
+.rec-dl:disabled { opacity: .65; cursor: wait; }
+.rec-dl.done { color: var(--sage); border-color: var(--sage); }
+/* bookmark rows in the Quran view (link + delete) */
+.bm-row { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
+.bm-row .ayah-hit { flex: 1; min-width: 0; border-bottom: 0; }
+.bm-del { flex: none; border: 0; background: none; color: var(--muted); font-size: 18px; padding: 10px 6px; }
 
 /* =====================================================================
    Players (ayah + full surah), icons, reader surah buttons
@@ -934,7 +944,7 @@ body.has-player #view { padding-bottom: calc(var(--tab-h) + var(--safe-b) + 156p
 .set-sub { font-size: 13.5px; color: var(--muted); margin-bottom: -4px; }
 .set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .set-note { margin: 0; font-size: 13px; line-height: 1.7; }
-#mode.seg { grid-template-columns: repeat(3, 1fr); }
+#mode.seg { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 #mode { padding: 4px; gap: 4px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line); }
 #mode button { border: 0; background: none; border-radius: 10px; min-height: 40px; font-family: var(--display); font-size: 15px; color: var(--muted); }
 #mode button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); font-weight: 600; }

@@ -1,4 +1,7 @@
-const VERSION = 'anamuslim-v2';
+const VERSION = 'anamuslim-v3';
+/* Dedicated cache for user-downloaded audio (adhans + recitations). It is
+   never wiped on upgrade — only the app shell cache (VERSION) is. */
+const MEDIA_CACHE = 'ams-media-v1';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'css/fonts.css', 'js/app.js', 'js/scene.js', 'js/lib/adhan.umd.min.js',
   'fonts/amiri-quran-arabic-400-normal.woff2', 'fonts/amiri-quran-latin-400-normal.woff2',
@@ -14,10 +17,56 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
+    caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== MEDIA_CACHE).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
+
+/* Audio (adhans + full-surah recitations): serve from the media cache when
+   the file was downloaded, otherwise network. Two rules that the old code
+   got wrong:
+   - never cache a partial (206 / Range) response under the full URL, or a
+     later full request would get a fragment and never play whole;
+   - when a Range request arrives and a whole file is cached, slice it and
+     answer 206 with a proper Content-Range, so seeking works offline.
+   Opaque responses (hosts without CORS, e.g. cdn.aladhan.com) cannot be
+   read, so they are served whole as-is — initial playback works offline,
+   seeking inside them may restart from the beginning. */
+const AUDIO_HOSTS = ['cdn.aladhan.com', 'cdn.mp3quran.net', 'archive.org'];
+function parseRange(header, size) {
+  const m = /^bytes=(\d*)-(\d*)$/.exec(header || '');
+  if (!m) return null;
+  let start = m[1] === '' ? size - (+m[2] || 0) : +m[1];
+  let end = m[2] === '' ? size - 1 : +m[2];
+  if (!isFinite(start) || !isFinite(end) || start < 0 || end < start || start >= size) return null;
+  return { start, end: Math.min(end, size - 1) };
+}
+async function serveAudio(req) {
+  const c = await caches.open(MEDIA_CACHE);
+  const range = req.headers.get('range');
+  const hit = await c.match(req);
+  if (hit) {
+    if (range && hit.type !== 'opaque') {
+      const buf = await hit.arrayBuffer();
+      const r = parseRange(range, buf.byteLength);
+      if (r) {
+        return new Response(buf.slice(r.start, r.end + 1), {
+          status: 206, statusText: 'Partial Content',
+          headers: { 'Content-Type': hit.headers.get('Content-Type') || 'audio/mpeg', 'Content-Range': `bytes ${r.start}-${r.end}/${buf.byteLength}`, 'Content-Length': String(r.end - r.start + 1), 'Accept-Ranges': 'bytes' }
+        });
+      }
+    }
+    return hit;
+  }
+  try {
+    const net = await fetch(req);
+    /* cache only whole files (200, or opaque); never a partial response */
+    if (!range && (net.status === 200 || net.type === 'opaque')) {
+      try { await c.put(req, net.clone()); } catch { /* storage full/blocked */ }
+    }
+    return net;
+  } catch { return Response.error(); }
+}
 
 self.addEventListener('fetch', e => {
   const req = e.request;
@@ -41,13 +90,9 @@ self.addEventListener('fetch', e => {
       return hit || net;
     }));
   }
-  // adhan audio (cdn.aladhan.com): stale-while-revalidate, so a chosen adhan plays instantly the second time
-  if (url.hostname === 'cdn.aladhan.com') {
-    e.respondWith(caches.open(VERSION).then(async c => {
-      const hit = await c.match(req);
-      const net = fetch(req).then(r => { if (r.ok || r.type === 'opaque') c.put(req, r.clone()); return r; }).catch(() => hit);
-      return hit || net;
-    }));
+  // adhan + recitation audio: served from the media cache when downloaded
+  if (AUDIO_HOSTS.includes(url.hostname)) {
+    e.respondWith(serveAudio(req));
     return;
   }
 
