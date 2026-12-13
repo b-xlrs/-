@@ -19,8 +19,8 @@
   --night: var(--surface-2);
   --eagle-img: url(../assets/img/eagle-gold.svg);
 
-  --ui: 'IBM Plex Sans Arabic', 'Segoe UI', Tahoma, system-ui, sans-serif;
-  --display: 'Reem Kufi', 'IBM Plex Sans Arabic', 'Segoe UI', sans-serif;
+  --ui: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Naskh Arabic', 'Noto Sans Arabic', Tahoma, Arial, sans-serif;
+  --display: system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Naskh Arabic', 'Noto Sans Arabic', Tahoma, Arial, sans-serif;
   --quran: 'Amiri Quran', 'Scheherazade New', 'Traditional Arabic', serif;
   --q-size: 30px;
   --tab-h: 66px;
@@ -331,19 +331,6 @@ h2.sec { margin: 22px 0 6px; font-size: 15px; color: var(--muted); font-weight: 
 .pl-btns button.main { background: var(--accent); color: var(--accent-ink); font-size: 18px; }
 
 
-/* ---------- qibla ---------- */
-.compass { position: relative; width: min(100%, 320px); aspect-ratio: 1; margin: 14px auto; }
-.compass svg { width: 100%; height: 100%; overflow: visible; }
-#dial { transition: transform .15s linear; transform-origin: 160px 160px; }
-.compass .ring { fill: var(--surface); stroke: var(--line); stroke-width: 2; }
-.compass .n { fill: var(--text); font-size: 15px; font-weight: 600; text-anchor: middle; font-family: var(--ui); }
-.compass .t { stroke: var(--muted); stroke-width: 1.5; }
-.q-marker { fill: var(--accent); }
-.fixed-pointer { fill: var(--sage); }
-.compass.aligned .ring { stroke: var(--sage); stroke-width: 4; }
-.qibla-deg { text-align: center; font-size: 15px; }
-.qibla-deg b { font-size: 34px; display: block; color: var(--accent); }
-
 /* ---------- tasbih ---------- */
 .tasbih-btn {
   width: min(66vw, 240px); aspect-ratio: 1; border-radius: 50%; margin: 8px auto;
@@ -651,7 +638,7 @@ body.has-player #view.reader, body.has-splayer #view.reader { padding-bottom: ca
 .sheet.cold::before, .sheet.cold::after { display: none; }
 
 /* =====================================================================
-   App bar (brand, location, qibla, notifications)
+   App bar (brand, location, notifications)
    ===================================================================== */
 :root { --bar-h: 54px; }
 #appbar {
@@ -822,6 +809,10 @@ body.no-scroll { overflow: hidden; }
 .adhan-info small { color: var(--muted); font-size: 12.5px; }
 .adhan-sel { flex: none; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); border-radius: 12px; min-height: 40px; padding: 0 14px; font-size: 14px; }
 .adhan-item.sel .adhan-sel { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+.adhan-item.loading .adhan-play { animation: adhan-spin 1s linear infinite; }
+.adhan-item.loading .adhan-play, .adhan-item.loading .adhan-sel { opacity: .65; }
+.adhan-item.loading .adhan-play:disabled, .adhan-item.loading .adhan-sel:disabled { cursor: wait; }
+@keyframes adhan-spin { to { transform: rotate(360deg); } }
 
 /* =====================================================================
    Players (ayah + full surah), icons, reader surah buttons
