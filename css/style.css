@@ -67,6 +67,9 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html { height: 100%; }
+/* Safety net only — the layout itself must not overflow (see the .hero note
+   below). `clip` (not `hidden`) keeps position: sticky working. */
+html, body { overflow-x: clip; }
 body {
   margin: 0; min-height: 100%;
   background: var(--bg); color: var(--text);
@@ -150,10 +153,16 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; 
    Home: hero (Haram scene) + prayer list + date strip
    ===================================================================== */
 .hero {
-  position: relative; margin: 0 -16px; aspect-ratio: 16 / 9; height: auto; min-height: 340px;
+  position: relative; margin: 0 -16px; max-width: calc(100% + 32px); aspect-ratio: 16 / 9; height: auto; min-height: 300px;
   border-radius: 0 0 30px 30px; overflow: hidden; color: #fff; isolation: isolate;
   background: #0B1533;
 }
+/* NOTE: never give .hero a definite height (e.g. height: clamp(...)): with
+   aspect-ratio set, Chrome derives the WIDTH from a definite height
+   (320px x 16/9 = 570px), which overflows a phone viewport and makes the
+   whole page slide sideways. Height comes from the ratio + min-height only,
+   and max-width: calc(100% + 32px) above (= the full-bleed width, margins
+   included) is a second guard so the hero can never exceed its container. */
 .hero .scene { position: absolute; inset: 0; z-index: -2; }
 .hero .scene-svg { width: 100%; height: 100%; display: block; }
 .hero::before { /* legibility veil, top and bottom */
@@ -669,15 +678,24 @@ body[data-route="today"] .ab-btn, body[data-route="today"] .ab-chip { background
 body[data-route="today"] .ab-btn .dot { border-color: rgba(20, 20, 30, .9); }
 body[data-route="today"] #view { padding-top: 0; }
 .hero-info { padding-top: calc(var(--bar-h) + var(--safe-t) + 8px); }
-/* 16:9 landscape hero (the photo is landscape, so it fills the frame with
-   `contain` and no crop); min-height keeps the countdown legible on phones */
+/* 16:9 landscape hero; min-height keeps the countdown legible on phones
+   (so the frame is ~13:10 there, exactly 16:9 on wider screens). The photo
+   itself is contain (fully visible) over a blurred cover fill of the same
+   image, so there are never bare dark bars — see .hero-photo .hero-blur. */
 .hero { aspect-ratio: 16 / 9; height: auto; min-height: 300px; }
 .q-bar { top: calc(var(--bar-h) + var(--safe-t)); }
 
 /* =====================================================================
    Hero: real photo over the drawn scene, tinted by prayer time
    ===================================================================== */
-.hero-photo { position: absolute; inset: 0; z-index: -2; opacity: 0; transition: opacity .9s ease; background: #0B1533 center / contain no-repeat; }
+.hero-photo { position: absolute; inset: 0; z-index: -2; opacity: 0; transition: opacity .9s ease; background-color: #0B1533; }
+/* Two children per photo layer (set by startHeroRotation): a blurred cover
+   fill behind the sharp photo, so the frame never shows bare dark bars
+   whatever the photo's own aspect ratio is — the full photo stays visible
+   (contain) and its own colours fill the rest of the frame. */
+.hero-photo .hero-blur, .hero-photo .hero-sharp { position: absolute; inset: 0; background-position: center; background-repeat: no-repeat; }
+.hero-photo .hero-blur { background-size: cover; filter: blur(24px) brightness(.62) saturate(1.35); transform: scale(1.18); }
+.hero-photo .hero-sharp { background-size: contain; }
 .hero-photo.on { opacity: 1; }
 .hero-photo::after { content: ''; position: absolute; inset: 0; background: var(--tint, transparent); }
 :root[data-phase="dawn"] .hero-photo { --tint: linear-gradient(rgba(35, 45, 105, .5), rgba(130, 75, 125, .26)); filter: brightness(.9); }
@@ -728,8 +746,8 @@ body.no-scroll { overflow: hidden; }
 
 /* =====================================================================
    Smaller hero (more room for the rest of Home)
+   NOTE: no height rule here on purpose — see the .hero note above.
    ===================================================================== */
-.hero { height: clamp(292px, 38vh, 330px); }
 .hero-info { padding: calc(var(--bar-h) + var(--safe-t) + 2px) 20px 0; }
 .hero-date { font-size: 13px; }
 .hero-lbl { margin-top: 8px; font-size: 13px; }

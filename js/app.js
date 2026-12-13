@@ -860,8 +860,8 @@ async function viewToday(root) {
   root.innerHTML = `
   <section class="hero" id="hero">
     <div class="scene" id="scene"></div>
-    <div class="hero-photo" id="hero-photo"></div>
-    <div class="hero-photo" id="hero-photo2"></div>
+    <div class="hero-photo" id="hero-photo"><i class="hero-blur" aria-hidden="true"></i><i class="hero-sharp" aria-hidden="true"></i></div>
+    <div class="hero-photo" id="hero-photo2"><i class="hero-blur" aria-hidden="true"></i><i class="hero-sharp" aria-hidden="true"></i></div>
     <div class="hero-meta" id="hero-meta" hidden><div class="hero-cap"><span id="hero-cap-name"></span><span aria-hidden="true">·</span><span id="hero-cap-phase"></span></div></div>
     <div class="hero-info">
       <div class="hero-date"><b>${hijri}</b> · ${greg}</div>
@@ -2365,6 +2365,16 @@ const HERO_PHASE_AR = { dawn: 'الفجر', morning: 'الصباح', noon: 'ال
 function startHeroRotation(heroEl) {
   const layers = [$('#hero-photo', heroEl), $('#hero-photo2', heroEl)];
   const meta = $('#hero-meta', heroEl);
+  /* Set the photo on a layer: the sharp full photo (.hero-sharp, contain)
+     plus the same image blurred as a cover fill behind it (.hero-blur), so
+     the frame has no bare dark bars. The layer's own background is also set
+     as a fallback for any template without the children. */
+  const setPhoto = (layer, url) => {
+    const v = `url("${url}")`;
+    layer.style.backgroundImage = v;
+    const sh = layer.querySelector('.hero-sharp'); if (sh) sh.style.backgroundImage = v;
+    const bl = layer.querySelector('.hero-blur'); if (bl) bl.style.backgroundImage = v;
+  };
   let idx = -1, active = 0, busy = false, stopped = false;
   const showCap = () => {
     const lm = HERO_LANDMARKS[idx];
@@ -2386,7 +2396,7 @@ function startHeroRotation(heroEl) {
     if (!await probe(lm.url) || !heroEl.isConnected) return false;
     const abs = new URL(lm.url, document.baseURI).href;
     const next = layers[1 - active];
-    next.style.backgroundImage = `url("${abs}")`;
+    setPhoto(next, abs);
     layers[active].classList.remove('on');
     next.classList.add('on');
     active = 1 - active;
@@ -2413,7 +2423,7 @@ function startHeroRotation(heroEl) {
   const startIdx = saved ? HERO_LANDMARKS.findIndex(l => l.url === saved) : -1;
   if (startIdx >= 0) {
     const lm = HERO_LANDMARKS[startIdx];
-    layers[0].style.backgroundImage = `url("${new URL(lm.url, document.baseURI).href}")`;
+    setPhoto(layers[0], new URL(lm.url, document.baseURI).href);
     layers[0].classList.add('on');
     idx = startIdx; HERO_OK = lm.url;
     heroEl.classList.add('has-photo');
