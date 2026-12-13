@@ -1,5 +1,5 @@
 /* =====================================================================
-   نُور – design tokens
+   أنا مسلم SYR – design tokens
    Palette taken from the emblem: deep green field + sand-gold eagle.
    The eagle itself is the app-wide background (body::before, a mask).
    ===================================================================== */
@@ -642,6 +642,7 @@ body.has-player #view.reader, body.has-splayer #view.reader { padding-bottom: ca
 }
 body.is-reader #appbar { display: none; }
 .ab-brand { display: flex; align-items: center; gap: 8px; text-decoration: none; font-family: var(--display); font-size: 22px; font-weight: 600; color: var(--text); }
+.ab-brand span { font-size: 18px; white-space: nowrap; }
 .ab-brand svg { width: 28px; height: 28px; fill: none; stroke: var(--accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .ab-actions { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .ab-btn, .ab-chip {

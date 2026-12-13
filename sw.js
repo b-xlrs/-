@@ -1,4 +1,4 @@
-const VERSION = 'noor-v19';
+const VERSION = 'anamuslim-v1';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'css/fonts.css', 'js/app.js', 'js/scene.js', 'js/lib/adhan.umd.min.js',
   'fonts/amiri-quran-arabic-400-normal.woff2', 'fonts/amiri-quran-latin-400-normal.woff2',

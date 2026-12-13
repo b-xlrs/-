@@ -1,7 +1,7 @@
 'use strict';
 
 /* =====================================================================
-   نُور – Quran & Adhan PWA
+   أنا مسلم SYR – Quran & Adhan PWA
    No build step. Needs: js/lib/adhan.umd.min.js (global `adhan`)
    ===================================================================== */
 
@@ -25,9 +25,16 @@ let CLOCK_OFFSET = 0;
 const nowD = () => new Date(Date.now() + CLOCK_OFFSET);
 const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 const store = {
-  get(k, d) { try { const v = localStorage.getItem('noor:' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('noor:' + k, JSON.stringify(v)); } catch { /* storage full or blocked */ } }
+  get(k, d) { try { const v = localStorage.getItem('ams:' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('ams:' + k, JSON.stringify(v)); } catch { /* storage full or blocked */ } }
 };
+/* Rebrand: storage keys moved from 'noor:' to 'ams:'. Copy old keys once so
+   favorites and settings survive the rename, then drop the old ones. */
+try {
+  const _olds = [];
+  for (let i = 0; i < localStorage.length; i++) { const _k = localStorage.key(i); if (_k && _k.indexOf('noor:') === 0) _olds.push(_k); }
+  _olds.forEach(_k => { const _nk = 'ams:' + _k.slice(5); if (localStorage.getItem(_nk) === null) localStorage.setItem(_nk, localStorage.getItem(_k)); localStorage.removeItem(_k); });
+} catch { /* storage blocked */ }
 let toastTimer;
 function toast(msg) {
   const t = $('#toast');
@@ -887,7 +894,7 @@ const P = { s: 0, a: 0, playing: false, bismPending: false, autoStart: null };
 const ayahUrl = (s, a) => `https://everyayah.com/data/${S.reciter}/${pad(s, 3)}${pad(a, 3)}.mp3`;
 const bmKey = (s, a) => `${s}:${a}`;
 const isBm = (s, a) => (store.get('bookmarks', [])).includes(bmKey(s, a));
-/* Favorite surahs (separate from ayah bookmarks). Stored as an array of surah numbers under noor:favSurahs. */
+/* Favorite surahs (separate from ayah bookmarks). Stored as an array of surah numbers under ams:favSurahs. */
 const isFavSurah = id => (store.get('favSurahs', [])).includes(id);
 function toggleFavSurah(id) {
   const list = store.get('favSurahs', []);
@@ -2188,7 +2195,7 @@ const HERO_LANDMARKS = [
   { id: 'aqsa2', name: 'القدس', place: 'المسجد الأقصى', url: 'https://commons.wikimedia.org/wiki/Special:FilePath/Jerusalem-2013-Al-Aqsa%20Mosque%2004.jpg?width=1280', credit: 'Godot13 — CC BY-SA 4.0' }
 ];
 /* Last landmark photo that loaded (also persisted in localStorage as
-   noor:heroOk, so it shows immediately on the next visit before the
+   ams:heroOk, so it shows immediately on the next visit before the
    network is checked). */
 let HERO_OK = null;
 /* Set while the home hero is on screen; paint() calls it when the phase changes. */
@@ -2230,7 +2237,7 @@ function startHeroRotation(heroEl) {
     active = 1 - active;
     idx = i;
     HERO_OK = lm.url;
-    try { localStorage.setItem('noor:heroOk', lm.url); } catch { /* storage blocked */ }
+    try { localStorage.setItem('ams:heroOk', lm.url); } catch { /* storage blocked */ }
     heroEl.classList.add('has-photo');
     meta.hidden = false;
     showCap();
@@ -2247,7 +2254,7 @@ function startHeroRotation(heroEl) {
   /* Show the last photo that worked immediately, then verify it in the
      background and start rotating; if it fails, move on to the next one. */
   let saved = null;
-  try { saved = localStorage.getItem('noor:heroOk'); } catch { /* storage blocked */ }
+  try { saved = localStorage.getItem('ams:heroOk'); } catch { /* storage blocked */ }
   const startIdx = saved ? HERO_LANDMARKS.findIndex(l => l.url === saved) : -1;
   if (startIdx >= 0) {
     const lm = HERO_LANDMARKS[startIdx];
@@ -2338,12 +2345,12 @@ function cacheExtSet(key, val) {
   let idx = store.get('extCache', []);
   if (!Array.isArray(idx)) idx = [];
   idx = idx.filter(k => k !== key);
-  while (idx.length >= EXT_CACHE_MAX) { const old = idx.shift(); try { localStorage.removeItem('noor:' + old); } catch { /* ignore */ } }
+  while (idx.length >= EXT_CACHE_MAX) { const old = idx.shift(); try { localStorage.removeItem('ams:' + old); } catch { /* ignore */ } }
   idx.push(key);
   store.set('extCache', idx);
   store.set(key, val);
   if (store.get(key, null) === null) {   /* write was dropped (quota): evict and retry once */
-    while (idx.length > 1) { const old = idx.shift(); try { localStorage.removeItem('noor:' + old); } catch { /* ignore */ } }
+    while (idx.length > 1) { const old = idx.shift(); try { localStorage.removeItem('ams:' + old); } catch { /* ignore */ } }
     store.set('extCache', idx);
     store.set(key, val);
   }
@@ -2699,7 +2706,7 @@ function viewAdhans(root) {
    Profile ("ملفي"): account, settings, developer, privacy, about
    ===================================================================== */
 const GOOGLE_CLIENT_ID = '';   // put your Google OAuth Web Client ID here to enable "Sign in with Google" (see README)
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '1.1.0';
 const DEV = { name: 'Ali Haj Hussain', phone: '+963956783552', phoneShown: '+963 956 783 552',
   insta: 'https://www.instagram.com/b_xl.rs' };
 
@@ -2771,7 +2778,7 @@ function viewProfile(root) {
   root.innerHTML = `<div class="stack prof">
     <section class="prof-card">
       <div class="prof-av">${u && u.picture ? `<img src="${u.picture}" alt="" referrerpolicy="no-referrer">` : UIC.user}</div>
-      <div class="prof-name">${u ? u.name : 'أهلًا بك في نُور'}</div>
+      <div class="prof-name">${u ? u.name : 'أهلًا بك في أنا مسلم SYR'}</div>
       <div class="prof-mail muted">${u ? u.email : 'سجّل الدخول لإظهار اسمك وصورتك في ملفك'}</div>
       ${u ? '<button class="btn" id="g-out" type="button">تسجيل الخروج</button>'
           : `<button class="g-btn" id="g-in" type="button">${googleG}<span>تسجيل الدخول بحساب Google</span></button>`}
@@ -2806,7 +2813,7 @@ function viewPrivacy(root) {
   const sec = (t, b) => `<section class="set-card"><h2 class="pv-h">${t}</h2>${b}</section>`;
   subPage(root, 'سياسة الخصوصية', `
     <p class="muted" style="margin:0">آخر تحديث: ١١ كانون الأول ٢٠٢٦</p>
-    ${sec('باختصار', '<p>تطبيق «نُور» مجاني، لا يحتوي إعلانات ولا أدوات تتبّع أو تحليلات، وليس له خادم يجمع بياناتك. معظم ما تفعله يبقى على جهازك.</p>')}
+    ${sec('باختصار', '<p>تطبيق «أنا مسلم SYR» مجاني، لا يحتوي إعلانات ولا أدوات تتبّع أو تحليلات، وليس له خادم يجمع بياناتك. معظم ما تفعله يبقى على جهازك.</p>')}
     ${sec('ما الذي يُحفظ على جهازك', '<p>تُحفظ في تخزين المتصفح المحلي على جهازك فقط: إعداداتك (الثيم، القارئ، الأذان، طريقة الحساب)، المدينة أو الموقع الذي اخترته، العلامات في المصحف وآخر موضع قراءة، وتقدّم التسبيح والأذكار. لا يُرسَل شيء من هذا إلى أي خادم تابع للتطبيق.</p>')}
     ${sec('الموقع', '<p>إذا سمحت للتطبيق بالموقع فإنه يُستخدم داخل جهازك لحساب مواقيت الصلاة، ولا يُرسَل إلى أي جهة. يمكنك بدلًا من ذلك اختيار مدينة يدويًا.</p>')}
     ${sec('الإشعارات', '<p>تُستخدم لتنبيهك وقت الصلاة، وتُدار محليًا على جهازك. يمكنك إيقافها من التطبيق أو من إعدادات المتصفح.</p>')}
@@ -2821,8 +2828,8 @@ function viewAbout(root) {
   const li = t => `<li>${t}</li>`;
   subPage(root, 'عن التطبيق', `
     <section class="dev-card">
-      <div class="dev-av" aria-hidden="true">نُ</div>
-      <div class="dev-name">نُور</div>
+      <div class="dev-av" aria-hidden="true">أ</div>
+      <div class="dev-name">أنا مسلم SYR</div>
       <p class="dev-line">القرآن الكريم، مواقيت الصلاة والأذان، التقويم الهجري، الأذكار والأدعية والتسبيح في تطبيق واحد.<br><span class="muted">الإصدار ${APP_VERSION}</span></p>
     </section>
     <section class="set-card"><h2 class="pv-h">ماذا يقدّم</h2><ul class="pv-list">
