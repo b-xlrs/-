@@ -2,12 +2,13 @@ const VERSION = 'anamuslim-v1';
 const SHELL = [
   './', 'index.html', 'css/style.css', 'css/fonts.css', 'js/app.js', 'js/scene.js', 'js/lib/adhan.umd.min.js',
   'fonts/amiri-quran-arabic-400-normal.woff2', 'fonts/amiri-quran-latin-400-normal.woff2',
-  'data/pages.json', 'manifest.webmanifest', 'icons/icon.svg', 'assets/img/eagle-gold.svg', 'assets/img/eagle-green.svg', 'icons/icon-192.png', 'icons/icon-512.png'
+  'data/pages.json', 'data/quran.json', 'data/adhkar.json', 'manifest.webmanifest', 'icons/icon.svg', 'assets/img/eagle-gold.svg', 'assets/img/eagle-green.svg', 'icons/icon-192.png', 'icons/icon-512.png'
 ];
 
 self.addEventListener('install', e => {
-  /* one failed file must not fail the whole install; big data files
-     (quran.json, adhkar.json) are cached on first use instead */
+  /* one failed file must not fail the whole install; the Quran (1.3MB) and
+     adhkar data are precached here so the app works fully offline after the
+     first visit with internet */
   e.waitUntil(caches.open(VERSION).then(c => Promise.allSettled(SHELL.map(u => c.add(new Request(u, { cache: 'reload' }))))).then(() => self.skipWaiting()));
 });
 
