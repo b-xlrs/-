@@ -520,6 +520,18 @@ function scheduleAdhan() {
   cand.sort((a, b) => a.at - b.at);
   const nx = cand[0];
   if (!nx) return;
+  /* Native app (أنا مسلم SYR): set the exact Android alarm so the adhan
+     plays even when the app is fully closed. Guarded: no-op in a browser. */
+  try {
+    const b = window.AnaMuslim;
+    if (b && typeof b.scheduleAdhan === 'function') {
+      const id = nx.k === 'fajr' && S.fajrAdhan !== 'same' ? S.fajrAdhan : S.adhanId;
+      const a = adhanById(id);
+      const url = a && a.urls && a.urls[0] ? a.urls[0] : '';
+      const p = PRAYERS.find(x => x.k === nx.k);
+      b.scheduleAdhan(+nx.at, 'حان موعد صلاة ' + (p ? p.n : ''), url.indexOf('http') === 0 ? url : '');
+    }
+  } catch { /* native bridge unavailable */ }
   if (nx.at - now < 5 * 60 * 1000) preloadAdhan(nx.k === 'fajr' && S.fajrAdhan !== 'same' ? S.fajrAdhan : S.adhanId);
   const wait = Math.min(nx.at - now, 3 * 3600 * 1000);
   adhanTimer = setTimeout(() => {
@@ -2866,3 +2878,6 @@ function preloadQuranIdle() {
 ['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, preloadQuranIdle, { once: true, passive: true }));
 route();
 scheduleAdhan();
+/* Native app (أنا مسلم SYR) splash: dismiss it once the site has loaded.
+   No-op in a normal browser — window.AnaMuslim exists only inside the app. */
+window.addEventListener('load', () => { try { window.AnaMuslim?.webReady?.(); } catch { } }, { once: true });
