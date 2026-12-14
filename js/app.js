@@ -176,6 +176,9 @@ const DEFAULTS = {
   heroMode: 'photo',
   adhanId: 'a1',
   fajrAdhan: 'same',
+  lateReminder: true,
+  lateMinutes: 15,
+  countdown: false,
   vibrate: true,
   palette: 'emblem',
   customBg: '#0B2A4A',
@@ -437,12 +440,22 @@ function preloadAdhan(id) { return downloadAdhan(id); }
    ===================================================================== */
 const MEDIA_CACHE = 'ams-media-v1';
 const mediaCache = () => caches.open(MEDIA_CACHE);
-const mediaBusy = new Set(); /* urls currently downloading */
+const mediaBusy = new Map(); /* url -> in-flight download promise. A second
+   request for the same file JOINS the running download and gets its result
+   instead of failing: the old Set returned false here, so tapping "download"
+   right after first play — when the quiet auto-save (ensureAdhanCached /
+   ensureRecCached) was still running — always showed a failure toast even
+   though the file was downloading fine and the connection was good. */
 async function cacheMediaFile(url, onProgress) {
   if (!('caches' in window)) return false;
   try { if (await (await mediaCache()).match(url)) return true; } catch { return false; }
-  if (mediaBusy.has(url)) return false;
-  mediaBusy.add(url);
+  const inFlight = mediaBusy.get(url);
+  if (inFlight) { try { return await inFlight; } catch { return false; } }
+  const job = downloadMediaFile(url, onProgress);
+  mediaBusy.set(url, job);
+  try { return await job; } finally { mediaBusy.delete(url); }
+}
+async function downloadMediaFile(url, onProgress) {
   try {
     try {
       const res = await fetch(url);
@@ -470,7 +483,7 @@ async function cacheMediaFile(url, onProgress) {
       try { await (await mediaCache()).add(new Request(url, { mode: 'no-cors' })); return true; }
       catch { return false; }
     }
-  } finally { mediaBusy.delete(url); }
+  } catch { return false; }
 }
 const isMediaCached = async url => { try { return !!(await (await mediaCache()).match(url)); } catch { return false; } };
 
@@ -654,16 +667,30 @@ function scheduleAdhan() {
   cand.sort((a, b) => a.at - b.at);
   const nx = cand[0];
   if (!nx) return;
+  /* v1.4.0 (native app): sync the prayer settings so the native side can
+     own the whole day's alarms by itself — one exact alarm per prayer,
+     late-prayer reminders and the countdown notification — without the
+     app needing to be opened. Runs on every scheduleAdhan() call (boot,
+     visibility change, location/method/adhan change), so the native
+     schedule always matches the website's settings. */
+  syncPrayerSettings();
   /* Native app (أنا مسلم SYR): set the exact Android alarm so the adhan
-     plays even when the app is fully closed. Guarded: no-op in a browser. */
+     plays even when the app is fully closed. Guarded: no-op in a browser.
+     Skipped once the native daily scheduler is active — it owns all the
+     alarms then, and arming the legacy single alarm as well would play
+     the adhan twice. */
   try {
     const b = window.AnaMuslim;
     if (b && typeof b.scheduleAdhan === 'function') {
-      const id = nx.k === 'fajr' && S.fajrAdhan !== 'same' ? S.fajrAdhan : S.adhanId;
-      const a = adhanById(id);
-      const url = a && a.urls && a.urls[0] ? a.urls[0] : '';
-      const p = PRAYERS.find(x => x.k === nx.k);
-      b.scheduleAdhan(+nx.at, 'حان موعد صلاة ' + (p ? p.n : ''), url.indexOf('http') === 0 ? url : '');
+      let nativeActive = false;
+      try { nativeActive = typeof b.hasNativeSchedule === 'function' && !!b.hasNativeSchedule(); } catch { }
+      if (!nativeActive) {
+        const id = nx.k === 'fajr' && S.fajrAdhan !== 'same' ? S.fajrAdhan : S.adhanId;
+        const a = adhanById(id);
+        const url = a && a.urls && a.urls[0] ? a.urls[0] : '';
+        const p = PRAYERS.find(x => x.k === nx.k);
+        b.scheduleAdhan(+nx.at, 'حان موعد صلاة ' + (p ? p.n : ''), url.indexOf('http') === 0 ? url : '');
+      }
     }
   } catch { /* native bridge unavailable */ }
   if (nx.at - now < 5 * 60 * 1000) preloadAdhan(nx.k === 'fajr' && S.fajrAdhan !== 'same' ? S.fajrAdhan : S.adhanId);
@@ -674,6 +701,43 @@ function scheduleAdhan() {
   }, wait);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) scheduleAdhan(); });
+
+/* v1.4.0 — sync the prayer settings to the native app (no-op in a normal
+   browser: window.AnaMuslim exists only inside the app). The native side
+   stores them and schedules the whole day itself: one exact alarm per
+   enabled prayer, a late-prayer reminder per prayer, and the optional
+   persistent countdown notification. The native side ignores identical
+   settings, so calling this often is cheap. */
+function syncPrayerSettings() {
+  try {
+    const b = window.AnaMuslim;
+    if (!b || typeof b.syncPrayerSettings !== 'function') return;
+    const urlOf = id => {
+      const a = adhanById(id);
+      const u = a && a.urls && a.urls[0] ? a.urls[0] : '';
+      return u.indexOf('http') === 0 ? u : '';
+    };
+    let u = urlOf(S.adhanId);
+    /* Native alarms need a real audio file: the chime and the user's own
+       file have none, so fall back to the default adhan (Ahmed Al-Nafis). */
+    if (!u) u = AD('a1.mp3');
+    let fu = S.fajrAdhan !== 'same' ? urlOf(S.fajrAdhan) : u;
+    if (!fu) fu = u;
+    b.syncPrayerSettings(JSON.stringify({
+      lat: loc.lat, lng: loc.lng, method: S.method,
+      adhan: { fajr: !!S.adhan.fajr, dhuhr: !!S.adhan.dhuhr, asr: !!S.adhan.asr, maghrib: !!S.adhan.maghrib, isha: !!S.adhan.isha },
+      adhanSound: !!S.adhanSound, adhanUrl: u, fajrUrl: fu,
+      lateOn: !!S.lateReminder, lateMinutes: +S.lateMinutes || 15, countdownOn: !!S.countdown
+    }));
+  } catch { /* native bridge unavailable */ }
+}
+
+/* v1.4.0 — ask Android for the notification permission (Android 13+).
+   Plain notifications (e.g. the late-prayer reminder) are blocked without
+   it. No-op in a browser and when already granted. */
+function askNativeNotifications() {
+  try { window.AnaMuslim?.requestNotifications?.(); } catch { }
+}
 
 async function askNotifications() {
   if (!('Notification' in window)) { toast('المتصفح لا يدعم الإشعارات'); return false; }
@@ -2393,6 +2457,12 @@ function viewSettings(root) {
       ${hd(I.bell, 'الأذان والإشعارات')}
       <a class="pick-row" href="#/adhans"><span><strong>صوت الأذان</strong><span class="muted" id="adhan-cur">${adhanById(S.adhanId).name}${adhanById(S.adhanId).note ? '، ' + adhanById(S.adhanId).note : ''}</span></span><span class="chev">${I.chev}</span></a>
       <div class="switch-row"><label for="sound">تشغيل صوت الأذان وقت الصلاة</label><input class="switch" type="checkbox" id="sound" ${S.adhanSound ? 'checked' : ''}></div>
+      <div class="switch-row"><label for="late">تذكير التأخر عن الصلاة</label><input class="switch" type="checkbox" id="late" ${S.lateReminder ? 'checked' : ''}></div>
+      <label class="field">التذكير بعد الأذان بـ
+        <select id="late-min"><option value="5">5 دقائق</option><option value="10">10 دقائق</option><option value="15">15 دقيقة</option><option value="30">30 دقيقة</option></select></label>
+      <p class="muted set-note">تذكير بالوقت فقط — التطبيق لا يعرف إن كنت صليت فعلًا.</p>
+      <div class="switch-row"><label for="cd">إشعار العد التنازلي الدائم</label><input class="switch" type="checkbox" id="cd" ${S.countdown ? 'checked' : ''}></div>
+      <p class="muted set-note">إشعار ثابت في شريط إشعارات الجوال يعرض الوقت المتبقي على الأذان التالي مع الساعة والتاريخ.</p>
       <div class="row"><button class="btn" id="notif" type="button" style="flex:1">تفعيل الإشعارات</button>
         <button class="btn" id="test" type="button" style="flex:1">تجربة الأذان</button></div>
       <p class="muted set-note">يعمل الأذان والإشعار في وقت الصلاة عندما يكون التطبيق مفتوحًا أو يعمل في الخلفية. المتصفحات لا تسمح بتنبيهات مضمونة والتطبيق مغلق تمامًا.</p>
@@ -2412,6 +2482,7 @@ function viewSettings(root) {
   </div>`;
 
   $('#hero').value = S.heroMode;
+  $('#late-min').value = String(S.lateMinutes || 15);
   const bind = (id, fn) => $('#' + id).addEventListener('change', e => { fn(e.target); saveS(); });
 
   // mode + palettes
@@ -2434,14 +2505,17 @@ function viewSettings(root) {
   $('#geo').onclick = () => useMyLocation(() => { $('#cur-loc').textContent = loc.n; });
   bindLocPicker('st', () => { $('#cur-loc').textContent = loc.n; $('#method').value = S.method; toast('تم تحديد المدينة وطريقة الحساب'); });
   bind('method', el => { S.method = el.value; scheduleAdhan(); });
-  bind('sound', el => { S.adhanSound = el.checked; });
+  bind('sound', el => { S.adhanSound = el.checked; scheduleAdhan(); });
+  bind('late', el => { S.lateReminder = el.checked; if (el.checked) askNativeNotifications(); scheduleAdhan(); });
+  bind('cd', el => { S.countdown = el.checked; if (el.checked) askNativeNotifications(); scheduleAdhan(); });
+  bind('late-min', el => { S.lateMinutes = +el.value; scheduleAdhan(); });
   bind('reciter', el => { S.reciter = el.value; });
   bind('bism', el => { S.bism = el.checked; });
   bind('cont', el => { S.continueSurah = el.checked; });
   bind('vib', el => { S.vibrate = el.checked; });
   bind('hero', el => { S.heroMode = el.value; toast('يُطبَّق في الصفحة الرئيسية'); });
   $('#fs').addEventListener('input', e => { S.fontSize = +e.target.value; $('#fs-val').textContent = AR(S.fontSize); applyFont(); saveS(); });
-  $('#notif').onclick = async () => { toast((await askNotifications()) ? 'الإشعارات مفعّلة' : 'لم يتم تفعيل الإشعارات'); };
+  $('#notif').onclick = async () => { askNativeNotifications(); toast((await askNotifications()) ? 'الإشعارات مفعّلة' : 'لم يتم تفعيل الإشعارات'); };
   $('#test').onclick = () => { notify('تجربة الأذان', 'هكذا سيظهر التنبيه'); playAdhan('تجربة الأذان'); };
 }
 
@@ -2865,7 +2939,7 @@ function openNotifSheet() {
       $('#dn-next', d).textContent = nextAdhanText();
       if (i.checked && 'Notification' in window && Notification.permission === 'default') { await askNotifications(); refresh(); }
     }));
-    $('#dn-sound', d).addEventListener('change', e => { S.adhanSound = e.target.checked; saveS(); });
+    $('#dn-sound', d).addEventListener('change', e => { S.adhanSound = e.target.checked; saveS(); scheduleAdhan(); });
     $('#dn-pick', d).addEventListener('click', () => closeDialog());
     $('#dn-test', d).onclick = () => { notify('تجربة الأذان', 'هكذا سيظهر التنبيه'); playAdhan('تجربة الأذان'); };
   });
@@ -3533,7 +3607,7 @@ async function viewQuiz(root) {
    Profile ("ملفي"): account, settings, developer, privacy, about
    ===================================================================== */
 const GOOGLE_CLIENT_ID = '124871052169-t1q5cfaln855act6btprksv24bbvgllm.apps.googleusercontent.com';   // Google OAuth Web Client ID — "Sign in with Google"
-const APP_VERSION = '1.3.5';
+const APP_VERSION = '1.3.6';
 const DEV = { name: 'Ali Haj Hussain', phone: '+963956783552', phoneShown: '+963 956 783 552',
   insta: 'https://www.instagram.com/b_xl.rs' };
 
