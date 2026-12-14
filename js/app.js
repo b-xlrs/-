@@ -16,6 +16,12 @@ function dtf(locale, opts) {
   return _dtf[k] || (_dtf[k] = new Intl.DateTimeFormat(locale, opts));
 }
 const pad = (n, l = 2) => String(n).padStart(l, '0');
+/* Escape text before interpolating it into innerHTML templates. Use for
+   anything that is not a trusted internal constant: user-entered text,
+   stored settings/profile data, place names and external API responses. */
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* Only allow https image URLs (e.g. a Google profile picture) into src=. */
+const safeHttpsUrl = v => (typeof v === 'string' && /^https:\/\/[^\s"'<>]+$/.test(v)) ? v : '';
 /* "now" – supports ?at=HH:MM to preview how the app looks at another time of day */
 let CLOCK_OFFSET = 0;
 (() => {
@@ -957,7 +963,7 @@ async function viewToday(root) {
     </div>
   </section>
   <div class="stack home-body">
-    ${loc.fallback ? `<div class="notice"><span>الأوقات حسب ${loc.n}. حدّد موقعك لأوقات أدق.</span>
+    ${loc.fallback ? `<div class="notice"><span>الأوقات حسب ${esc(loc.n)}. حدّد موقعك لأوقات أدق.</span>
       <button class="btn small primary" id="geo" type="button">استخدم موقعي</button></div>` : ''}
     <section>
       <div class="sec-h"><h2>مواقيت الصلاة</h2><span class="muted" id="cur-phase"></span></div>
@@ -1345,8 +1351,8 @@ async function viewQuran(root) {
   const res = $('#res');
   const surahItem = s => `<li><a href="#/surah/${s.id}">
       <div class="s-num"><span>${AR(s.id)}</span></div>
-      <div class="s-grow"><div class="s-name">${s.n}</div><div class="s-meta">${s.t}</div></div>
-      <div class="s-meta">${s.ty === 1 ? 'مكية' : 'مدنية'}، ${AR(s.v.length)} آية</div></a><button class="fav-btn${isFavSurah(s.id) ? ' on' : ''}" type="button" data-fav="${s.id}" aria-label="تفضيل سورة ${s.n}" aria-pressed="${isFavSurah(s.id)}">${isFavSurah(s.id) ? '★' : '☆'}</button></li>`;
+      <div class="s-grow"><div class="s-name">${esc(s.n)}</div><div class="s-meta">${esc(s.t)}</div></div>
+      <div class="s-meta">${s.ty === 1 ? 'مكية' : 'مدنية'}، ${AR(s.v.length)} آية</div></a><button class="fav-btn${isFavSurah(s.id) ? ' on' : ''}" type="button" data-fav="${s.id}" aria-label="تفضيل سورة ${esc(s.n)}" aria-pressed="${isFavSurah(s.id)}">${isFavSurah(s.id) ? '★' : '☆'}</button></li>`;
 
   /* Bookmarks («العلامات») are shown on ALL three segs, not just the default
      one: they used to render only inside renderDefault, so a user whose last
@@ -1355,7 +1361,7 @@ async function viewQuran(root) {
     const bms = getBookmarks();
     if (!bms.length) return '';
     return '<h2 class="sec">العلامات</h2>' + bms.slice().reverse().map(b => {
-      return `<div class="bm-row"><a class="ayah-hit" href="#/surah/${b.s}/${b.a}"><div class="q">${q[b.s - 1].v[b.a - 1]}</div><div class="r">${surahName(q[b.s - 1])}، الآية ${AR(b.a)}</div></a><button class="bm-del" data-bm="${bmKey(b.s, b.a)}" type="button" aria-label="حذف العلامة">✕</button></div>`;
+      return `<div class="bm-row"><a class="ayah-hit" href="#/surah/${b.s}/${b.a}"><div class="q">${esc(q[b.s - 1].v[b.a - 1])}</div><div class="r">${esc(surahName(q[b.s - 1]))}، الآية ${AR(b.a)}</div></a><button class="bm-del" data-bm="${bmKey(b.s, b.a)}" type="button" aria-label="حذف العلامة">✕</button></div>`;
     }).join('');
   }
 
@@ -1401,7 +1407,7 @@ async function viewQuran(root) {
       for (const x of AYAH_INDEX) { if (x.n.includes(tt)) { found.push(x); if (found.length >= 30) break; } }
       if (found.length) {
         html += '<h2 class="sec">آيات</h2>' + found.map(x =>
-          `<a class="ayah-hit" href="#/surah/${x.s}/${x.a}"><div class="q">${q[x.s - 1].v[x.a - 1]}</div><div class="r">${surahName(q[x.s - 1])}، الآية ${AR(x.a)}</div></a>`).join('');
+          `<a class="ayah-hit" href="#/surah/${x.s}/${x.a}"><div class="q">${esc(q[x.s - 1].v[x.a - 1])}</div><div class="r">${esc(surahName(q[x.s - 1]))}، الآية ${AR(x.a)}</div></a>`).join('');
       }
     }
     res.innerHTML = html || '<p class="muted">لا نتائج. جرّب كلمة أخرى.</p>';
@@ -1416,8 +1422,8 @@ async function viewQuran(root) {
       return `<li><a href="#/page/${pg}">
         <div class="s-num"><span>${AR(i + 1)}</span></div>
         <div class="s-grow"><div class="s-name">الجزء ${AR(i + 1)}</div>
-          <div class="j-snip">${words} …</div>
-          <div class="s-meta">من ${surahName(sr)}، الآية ${AR(an)}</div></div>
+          <div class="j-snip">${esc(words)} …</div>
+          <div class="s-meta">من ${esc(surahName(sr))}، الآية ${AR(an)}</div></div>
         <div class="s-meta">صفحة ${AR(pg)}</div></a></li>`;
     }).join('')}</ul>`;
   }
@@ -1498,16 +1504,16 @@ async function viewPage(root, p, focus) {
       const sr = q[sn - 1];
       if (an === 1) {
         if (flow) { chunks.push(`<p class="flow">${flow}</p>`); flow = ''; }
-        chunks.push(`<div class="sura-banner" data-sura="${sn}">${surahName(sr)}</div>`);
+        chunks.push(`<div class="sura-banner" data-sura="${sn}">${esc(surahName(sr))}</div>`);
         if (sn !== 1 && sn !== 9) chunks.push(`<div class="bism">${BISM}</div>`);
       }
-      const words = sr.v[an - 1].split(' ').map((w, i) => `<span class="w" data-w="${i}">${w}</span>`).join(' ');
+      const words = sr.v[an - 1].split(' ').map((w, i) => `<span class="w" data-w="${i}">${esc(w)}</span>`).join(' ');
       flow += `<span class="ay${bms.has(bmKey(sn, an)) ? ' bm' : ''}" data-s="${sn}" data-a="${an}">${words} <span class="mk">﴿${AR(an)}﴾</span></span> `;
     }
     if (flow) chunks.push(`<p class="flow">${flow}</p>`);
     const [fs] = ayahAt(a0);
     return `<article class="sheet" data-p="${pn}">
-      <header class="sheet-head"><span>${surahName(q[fs - 1])}</span><span>الجزء ${AR(juzOfId(a0))}</span></header>
+      <header class="sheet-head"><span>${esc(surahName(q[fs - 1]))}</span><span>الجزء ${AR(juzOfId(a0))}</span></header>
       <div class="sheet-body">${chunks.join('')}</div>
       <div class="sheet-no">${AR(pn)}</div></article>`;
   }
@@ -1901,7 +1907,7 @@ function viewCalendar(root) {
       <div><div class="day-h">${main}</div><div class="muted">${sub}</div></div>
       ${tags.length ? `<div class="tags">${tags.join('')}</div>` : ''}
       <ul class="times mini">${PRAYERS.map(p => `<li><span>${p.n}</span><span class="t">${fmtTimeHtml(T[p.k])}</span></li>`).join('')}</ul>
-      <div class="muted" style="font-size:13px">المواقيت حسب ${loc.n}</div>`;
+      <div class="muted" style="font-size:13px">المواقيت حسب ${esc(loc.n)}</div>`;
   }
 
   function renderInfo() {
@@ -2263,7 +2269,7 @@ function viewTasbih(root) {
       <div class="tsb-rounds">الجولات: <span id="tsb-r" class="num">0</span></div>
       <i class="tsb-plus" id="tsb-plus" aria-hidden="true">+1</i>
     </div>
-    <div class="beads" id="beads" data-bead="${st.bead}" tabindex="0" role="button" aria-label="عدّ تسبيحة، اضغط أو اسحب الحبات">
+    <div class="beads" id="beads" data-bead="${esc(st.bead)}" tabindex="0" role="button" aria-label="عدّ تسبيحة، اضغط أو اسحب الحبات">
       <svg class="beads-str" id="beads-str" preserveAspectRatio="none"><path id="beads-path" fill="none"/></svg>
       <div class="bead-layer" id="bead-layer"></div>
       <button class="tsb-fab left" id="tsb-pal" type="button" aria-label="لون الحبات"></button>
@@ -2437,8 +2443,8 @@ function viewSettings(root) {
         <button class="swatch" type="button" data-id="custom" aria-pressed="false"><i class="rainbow"></i><span>مخصّص</span></button>
       </div>
       <div class="pal-custom" id="pal-custom" hidden>
-        <label>لون الخلفية<input type="color" id="c-bg" value="${S.customBg}"></label>
-        <label>لون التمييز<input type="color" id="c-ac" value="${S.customAccent}"></label>
+        <label>لون الخلفية<input type="color" id="c-bg" value="${esc(S.customBg)}"></label>
+        <label>لون التمييز<input type="color" id="c-ac" value="${esc(S.customAccent)}"></label>
       </div>
       <label class="field">صورة الصفحة الرئيسية
         <select id="hero"><option value="photo">صورة حقيقية للحرم (تُحمَّل من الإنترنت)</option><option value="scene">رسم يتغير مع وقت الصلاة</option></select></label>
@@ -2446,8 +2452,9 @@ function viewSettings(root) {
 
     <section class="set-card">
       ${hd(I.pin, 'الموقع ومواقيت الصلاة')}
-      <div class="set-row"><span class="muted">الموقع الحالي</span><strong id="cur-loc">${loc.n}${loc.fallback ? ' (افتراضي)' : ''}</strong></div>
+      <div class="set-row"><span class="muted">الموقع الحالي</span><strong id="cur-loc">${esc(loc.n)}${loc.fallback ? ' (افتراضي)' : ''}</strong></div>
       <button class="btn primary" id="geo" type="button">استخدم موقعي</button>
+      <p class="muted set-note">عند استخدام موقعك تُرسَل إحداثياتك إلى خدمة Nominatim التابعة لـ OpenStreetMap لمعرفة اسم الحي والمدينة والمحافظة فقط. اختيار مدينة يدويًا لا يرسل موقعك إلى أي جهة.</p>
       ${locPickerHTML('st')}
       <label class="field">طريقة الحساب
         <select id="method">${opts(METHODS, S.method)}</select></label>
@@ -2744,9 +2751,9 @@ async function openWordSheet(s, a, wi) {
   const idx = Math.min(Math.max(wi || 0, 0), words.length - 1);
   const word = words[idx];
   openDialog(word, `
-    <p class="muted" style="margin:0">${surahName(sr)}، الآية ${AR(a)} — الكلمة ${AR(idx + 1)} من ${AR(words.length)}</p>
+    <p class="muted" style="margin:0">${esc(surahName(sr))}، الآية ${AR(a)} — الكلمة ${AR(idx + 1)} من ${AR(words.length)}</p>
     <section class="set-card"><h2 class="pv-h">الكلمة</h2><div id="w-word"><p class="muted">جارٍ التحميل…</p></div></section>
-    <section class="set-card"><h2 class="pv-h">الآية</h2><p class="ay-text" style="font-family:var(--quran);font-size:22px;line-height:2;margin:0">${ayahText} ﴿${AR(a)}﴾</p></section>
+    <section class="set-card"><h2 class="pv-h">الآية</h2><p class="ay-text" style="font-family:var(--quran);font-size:22px;line-height:2;margin:0">${esc(ayahText)} ﴿${AR(a)}﴾</p></section>
     <section class="set-card"><h2 class="pv-h">أحكام التجويد في الآية</h2><div id="w-tajweed"><p class="muted">جارٍ التحميل…</p></div></section>
     <section class="set-card"><h2 class="pv-h">تفسير الآية (الميسّر)</h2><div id="w-tafsir"><p class="muted">جارٍ التحميل…</p></div></section>
     <p class="muted" style="font-size:12.5px;margin:0">شرح الكلمة بالإنجليزية من Quran.com لعدم توفر شرح عربي موثوق لكل كلمة، والتفسير من «التفسير الميسّر» عبر AlQuran Cloud.</p>`);
@@ -2756,9 +2763,9 @@ async function openWordSheet(s, a, wi) {
     const el = $id('w-word'); if (!el) return;
     const w = ws[idx];
     el.innerHTML = w
-      ? `<p style="font-family:var(--quran);font-size:26px;margin:0 0 6px">${word}</p>
-         <p style="margin:0">النطق: <b dir="ltr">${w.transliteration?.text || '—'}</b></p>
-         <p style="margin:6px 0 0">المعنى بالإنجليزية: <b dir="ltr">${w.translation?.text || '—'}</b></p>`
+      ? `<p style="font-family:var(--quran);font-size:26px;margin:0 0 6px">${esc(word)}</p>
+         <p style="margin:0">النطق: <b dir="ltr">${esc(w.transliteration?.text || '—')}</b></p>
+         <p style="margin:6px 0 0">المعنى بالإنجليزية: <b dir="ltr">${esc(w.translation?.text || '—')}</b></p>`
       : '<p class="muted">لا يوجد شرح متوفر لهذه الكلمة.</p>';
   }).catch(() => { const el = $id('w-word'); if (el) el.innerHTML = '<p class="muted">تعذّر تحميل شرح الكلمة دون اتصال بالإنترنت.</p>'; });
   // Tajweed
@@ -2775,7 +2782,7 @@ async function openWordSheet(s, a, wi) {
   getTafsirSurah(s).then(ayahs => {
     const el = $id('w-tafsir'); if (!el) return;
     const t = (ayahs || []).find(x => x.numberInSurah === a);
-    el.innerHTML = t ? `<p style="margin:0;line-height:2">${t.text}</p>` : '<p class="muted">لا يوجد تفسير متوفر لهذه الآية.</p>';
+    el.innerHTML = t ? `<p style="margin:0;line-height:2">${esc(t.text)}</p>` : '<p class="muted">لا يوجد تفسير متوفر لهذه الآية.</p>';
   }).catch(() => { const el = $id('w-tafsir'); if (el) el.innerHTML = '<p class="muted">تعذّر تحميل التفسير دون اتصال بالإنترنت. جرّب بعد الاتصال، وسيُحفظ للسور التي زرتها.</p>'; });
 }
 
@@ -2783,9 +2790,9 @@ function openDialog(title, html, mount) {
   closeDialog();
   const d = document.createElement('div');
   d.id = 'dlg';
-  d.innerHTML = `<div class="dlg-bg"></div><section class="dlg-pn" role="dialog" aria-modal="true" aria-label="${title}">
+  d.innerHTML = `<div class="dlg-bg"></div><section class="dlg-pn" role="dialog" aria-modal="true" aria-label="${esc(title)}">
     <div class="dlg-grab"></div>
-    <div class="dlg-hd"><h2>${title}</h2><button class="dlg-x" type="button" aria-label="إغلاق">✕</button></div>
+    <div class="dlg-hd"><h2>${esc(title)}</h2><button class="dlg-x" type="button" aria-label="إغلاق">✕</button></div>
     <div class="dlg-bd">${html}</div></section>`;
   document.body.appendChild(d);
   document.body.classList.add('no-scroll');
@@ -2848,9 +2855,9 @@ async function bindLocPicker(p, onSelect) {
   const $ = id => document.getElementById(p + '-' + id);
   const sy = await loadSyria();
   const countries = ['سوريا', ...new Set(CITIES.map(c => c.c))];
-  $('country').innerHTML = '<option value="">— اختر —</option>' + countries.map(c => `<option value="${c}">${c}</option>`).join('');
+  $('country').innerHTML = '<option value="">— اختر —</option>' + countries.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
   let regionList = []; /* places currently offered in the region select */
-  const fill = (el, items) => { el.innerHTML = '<option value="">— اختر —</option>' + items.map((x, i) => `<option value="${i}">${x.n}</option>`).join(''); };
+  const fill = (el, items) => { el.innerHTML = '<option value="">— اختر —</option>' + items.map((x, i) => `<option value="${i}">${esc(x.n)}</option>`).join(''); };
   $('search').addEventListener('input', () => {
     const v = norm($('search').value);
     const res = $('results');
@@ -2858,7 +2865,7 @@ async function bindLocPicker(p, onSelect) {
     const hits = allPlaces().filter(x => norm(x.n).includes(v) || (x.gov && norm(x.gov).includes(v))).slice(0, 8);
     if (!hits.length) { res.hidden = true; res.innerHTML = ''; return; }
     res.hidden = false;
-    res.innerHTML = hits.map((h, i) => `<button type="button" class="loc-result" data-i="${i}">${h.n} — ${h.gov ? h.gov + ' — ' : ''}${h.country}</button>`).join('');
+    res.innerHTML = hits.map((h, i) => `<button type="button" class="loc-result" data-i="${i}">${esc(h.n)} — ${h.gov ? esc(h.gov) + ' — ' : ''}${esc(h.country)}</button>`).join('');
     res.querySelectorAll('.loc-result').forEach(b => b.onclick = () => { selectPlace(hits[+b.dataset.i]); onSelect && onSelect(); });
   });
   $('country').addEventListener('change', () => {
@@ -2895,10 +2902,11 @@ async function bindLocPicker(p, onSelect) {
 }
 function openLocationSheet() {
   openDialog('الموقع', `
-    <div class="dlg-row"><span class="muted">الموقع الحالي</span><strong>${loc.n}${loc.fallback ? ' (افتراضي)' : ''}</strong></div>
+    <div class="dlg-row"><span class="muted">الموقع الحالي</span><strong>${esc(loc.n)}${loc.fallback ? ' (افتراضي)' : ''}</strong></div>
     <button class="btn primary ico-btn" id="dl-geo" type="button">${PIN}استخدم موقعي الحالي</button>
     ${locPickerHTML('dl')}
-    <p class="muted dlg-note">طريقة الحساب: ${METHODS[S.method]}. يمكن تغييرها من الإعدادات.</p>`, d => {
+    <p class="muted dlg-note">عند استخدام موقعك الحالي تُرسَل إحداثياتك إلى خدمة Nominatim التابعة لـ OpenStreetMap لمعرفة اسم الحي والمدينة والمحافظة فقط. اختيار مدينة يدويًا لا يرسل موقعك إلى أي جهة.</p>
+    <p class="muted dlg-note">طريقة الحساب: ${esc(METHODS[S.method])}. يمكن تغييرها من الإعدادات.</p>`, d => {
     $('#dl-geo', d).onclick = () => useMyLocation(() => { closeDialog(); route(); });
     bindLocPicker('dl', () => { toast('تم تحديد المدينة وطريقة الحساب'); closeDialog(); route(); });
   });
@@ -3013,7 +3021,7 @@ async function viewCollection(root, kind) {
   const card = c => {
     const n = c.v.length;
     const done = kind === 'a' && adkDone(c, kind, st);
-    return `<a class="adk-card${done ? ' done' : ''}" href="${base}/${c.i}"><b>${c.t}</b><small>${AR(n)} ${n === 1 ? 'نص' : 'نصوص'}${done ? ' ✓' : ''}</small></a>`;
+    return `<a class="adk-card${done ? ' done' : ''}" href="${base}/${esc(c.i)}"><b>${esc(c.t)}</b><small>${AR(n)} ${n === 1 ? 'نص' : 'نصوص'}${done ? ' ✓' : ''}</small></a>`;
   };
   const paint = term => {
     const t = norm(term || '');
@@ -3039,12 +3047,12 @@ async function viewAdhkarCat(root, kind, id) {
 
   root.innerHTML = `<div class="stack">
     <a class="back" href="${base}">‹ ${kind === 'a' ? 'الأذكار' : 'الأدعية'}</a>
-    <h1 class="adk-title">${cat.t}</h1>
+    <h1 class="adk-title">${esc(cat.t)}</h1>
     <div class="adk-prog"><div class="bar" aria-hidden="true"><i id="adk-bar"></i></div><span id="adk-txt" class="muted"></span><button class="btn small" id="adk-reset" type="button">إعادة</button></div>
     <div class="adk-list" id="adk-list">${cat.v.map((it, i) => `
       <article class="adk-item" data-i="${i}">
-        <p class="adk-text">${it.t}</p>
-        ${it.r ? `<div class="adk-ref">${it.r}</div>` : ''}
+        <p class="adk-text">${esc(it.t)}</p>
+        ${it.r ? `<div class="adk-ref">${esc(it.r)}</div>` : ''}
         <button class="adk-count" type="button"></button>
       </article>`).join('')}</div>
   </div>`;
@@ -3607,7 +3615,7 @@ async function viewQuiz(root) {
    Profile ("ملفي"): account, settings, developer, privacy, about
    ===================================================================== */
 const GOOGLE_CLIENT_ID = '124871052169-t1q5cfaln855act6btprksv24bbvgllm.apps.googleusercontent.com';   // Google OAuth Web Client ID — "Sign in with Google"
-const APP_VERSION = '1.3.6';
+const APP_VERSION = '1.3.7';
 const DEV = { name: 'Ali Haj Hussain', phone: '+963956783552', phoneShown: '+963 956 783 552',
   insta: 'https://www.instagram.com/b_xl.rs' };
 
@@ -3697,9 +3705,9 @@ function viewProfile(root) {
   const row = (href, ic, t, sub) => `<a class="prof-row" href="${href}"><span class="set-ic">${ic}</span><span class="prof-t"><strong>${t}</strong><small class="muted">${sub}</small></span><span class="chev">${UIC.chev}</span></a>`;
   root.innerHTML = `<div class="stack prof">
     <section class="prof-card">
-      <div class="prof-av">${u && u.picture ? `<img src="${u.picture}" alt="" referrerpolicy="no-referrer">` : UIC.user}</div>
-      <div class="prof-name">${u ? u.name : 'أهلًا بك في أنا مسلم SYR'}</div>
-      <div class="prof-mail muted">${u ? u.email : 'سجّل الدخول لإظهار اسمك وصورتك في ملفك'}</div>
+      <div class="prof-av">${u && safeHttpsUrl(u.picture) ? `<img src="${esc(safeHttpsUrl(u.picture))}" alt="" referrerpolicy="no-referrer">` : UIC.user}</div>
+      <div class="prof-name">${u ? esc(u.name) : 'أهلًا بك في أنا مسلم SYR'}</div>
+      <div class="prof-mail muted">${u ? esc(u.email) : 'سجّل الدخول لإظهار اسمك وصورتك في ملفك'}</div>
       ${u ? '<button class="btn" id="g-out" type="button">تسجيل الخروج</button>'
           : `<button class="g-btn" id="g-in" type="button">${googleG}<span>تسجيل الدخول بحساب Google</span></button>`}
     </section>
@@ -3732,12 +3740,12 @@ function viewDeveloper(root) {
 function viewPrivacy(root) {
   const sec = (t, b) => `<section class="set-card"><h2 class="pv-h">${t}</h2>${b}</section>`;
   subPage(root, 'سياسة الخصوصية', `
-    <p class="muted" style="margin:0">آخر تحديث: ١١ كانون الأول ٢٠٢٦</p>
+    <p class="muted" style="margin:0">آخر تحديث: ١٤ كانون الأول ٢٠٢٦</p>
     ${sec('باختصار', '<p>تطبيق «أنا مسلم SYR» مجاني، لا يحتوي إعلانات ولا أدوات تتبّع أو تحليلات، وليس له خادم يجمع بياناتك. معظم ما تفعله يبقى على جهازك.</p>')}
     ${sec('ما الذي يُحفظ على جهازك', '<p>تُحفظ في تخزين المتصفح المحلي على جهازك فقط: إعداداتك (الثيم، القارئ، الأذان، طريقة الحساب)، المدينة أو الموقع الذي اخترته، العلامات في المصحف وآخر موضع قراءة، وتقدّم التسبيح والأذكار. لا يُرسَل شيء من هذا إلى أي خادم تابع للتطبيق.</p>')}
-    ${sec('الموقع', '<p>إذا سمحت للتطبيق بالموقع فإنه يُستخدم داخل جهازك لحساب مواقيت الصلاة، ولا يُرسَل إلى أي جهة. يمكنك بدلًا من ذلك اختيار مدينة يدويًا.</p>')}
+    ${sec('الموقع', '<p>إذا سمحت للتطبيق بالموقع فإنه يُستخدم لحساب مواقيت الصلاة على جهازك. ولعرض اسم الحي والمدينة والمحافظة، تُرسَل إحداثياتك عند طلب الموقع إلى خدمة <b>Nominatim</b> التابعة لـ <b>OpenStreetMap</b>، وتخضع تلك الخدمة لسياسة الخصوصية الخاصة بها. لا نرسل موقعك إلى خادم تابع للتطبيق، ولا نبيعه أو نشاركه لأغراض إعلانية. إذا لم ترغب بإرسال إحداثياتك إلى OpenStreetMap، اختر مدينة أو منطقة يدويًا بدل استخدام GPS.</p>')}
     ${sec('الإشعارات', '<p>تُستخدم لتنبيهك وقت الصلاة، وتُدار محليًا على جهازك. يمكنك إيقافها من التطبيق أو من إعدادات المتصفح.</p>')}
-    ${sec('خدمات خارجية', '<p>عند تشغيل التلاوة أو الأذان أو عرض صورة الحرم يطلب جهازك الملفات مباشرة من: <b>everyayah.com</b> و<b>cdn.mp3quran.net</b> و<b>cdn.aladhan.com</b> و<b>archive.org</b> و<b>commons.wikimedia.org</b> و<b>api.alquran.cloud</b> و<b>api.quran.com</b>. هذه المواقع قد ترى عنوان الـIP ونوع المتصفح كأي طلب ويب عادي، وتخضع لسياساتها الخاصة. لا نشارك معها أي بيانات عنك.</p>')}
+    ${sec('خدمات خارجية', '<p>عند تشغيل التلاوة أو الأذان أو عرض صورة الحرم يطلب جهازك الملفات مباشرة من: <b>everyayah.com</b> و<b>cdn.mp3quran.net</b> و<b>cdn.aladhan.com</b> و<b>archive.org</b> و<b>commons.wikimedia.org</b> و<b>api.alquran.cloud</b> و<b>api.quran.com</b> و<b>nominatim.openstreetmap.org</b> (لتحويل إحداثيات GPS إلى اسم مكان عند طلب الموقع فقط). هذه المواقع قد ترى عنوان الـIP ونوع المتصفح كأي طلب ويب عادي، وتخضع لسياساتها الخاصة. لا نشارك معها أي بيانات عنك.</p>')}
     ${sec('تسجيل الدخول بحساب Google (اختياري)', '<p>عند تفعيله نقرأ اسمك وبريدك وصورتك لنعرضها في صفحة ملفي فقط، وتبقى محفوظة على جهازك ولا نرسلها لأي خادم. «تسجيل الخروج» يحذفها من جهازك. عملية الدخول نفسها تجري عند Google وفق سياستها.</p>')}
     ${sec('حذف بياناتك', '<p>اضغط «تسجيل الخروج» لحذف بيانات الحساب، أو امسح بيانات الموقع من إعدادات المتصفح لحذف كل ما حُفظ في التطبيق.</p>')}
     ${sec('الأطفال', '<p>لا نجمع بيانات عن أي شخص، بمن فيهم الأطفال.</p>')}
