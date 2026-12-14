@@ -2342,17 +2342,20 @@ function viewSettings(root) {
 
 /* ---------- hero photo ---------- */
 /* ---------- hero photos: real landmarks, rotating every 3s ----------
-   One real photo per landmark (Wikimedia Commons, credits in About).
+   Photos of the Syrian landmarks are the user's own photos, stored in
+   assets/hero/ (Idlib has two: night and day). Makkah and Jerusalem stay
+   Wikimedia Commons photos (credits in About).
    The photo itself does not change with the time of day — instead the CSS
    tint on .hero-photo (data-phase) warms it at Maghrib, darkens it at
    Isha, and so on. The drawn Haram scene stays underneath as the
    offline fallback. */
 const HERO_LANDMARKS = [
   { id: 'makkah', name: 'مكة المكرمة', place: 'المسجد الحرام', url: 'https://commons.wikimedia.org/wiki/Special:FilePath/Mosqu%C3%A9e_Masjid_el_Haram_%C3%A0_la_Mecque.jpg?width=1280', credit: 'Tab59 — ملكية عامة' },
-  { id: 'idlib', name: 'إدلب', place: 'برج الساعة', url: 'https://commons.wikimedia.org/wiki/Special:FilePath/Idlib%20collage.png?width=640', credit: 'Wikimedia Commons — CC BY 3.0' },
-  { id: 'sword', name: 'دمشق', place: 'السيف الدمشقي', url: 'https://commons.wikimedia.org/wiki/Special:FilePath/%D8%A7%D9%84%D8%B3%D9%8A%D9%81%20%D8%A7%D9%84%D8%AF%D9%85%D8%B4%D9%82%D9%8A.jpg?width=1280', credit: 'حماده سميسم — CC BY-SA 4.0' },
-  { id: 'homs', name: 'حمص', place: 'برج الساعة', url: 'https://commons.wikimedia.org/wiki/Special:FilePath/The%20New%20Clock%20Tower%20in%20Homs%2C%20Syria%20-%20May%202023.jpg?width=1280', credit: 'Hayan Alhasan — CC BY-SA 4.0' },
-  { id: 'umayyad', name: 'دمشق', place: 'الجامع الأموي', url: 'https://commons.wikimedia.org/wiki/Special:FilePath/Umayyad%20Mosque%2C%20Damascus.jpg?width=1280', credit: 'Bernard Gagnon — CC BY-SA 3.0' },
+  { id: 'idlib-night', name: 'إدلب', place: 'برج الساعة', url: 'assets/hero/idlib-night.jpg', credit: 'من صور المستخدم' },
+  { id: 'idlib-day', name: 'إدلب', place: 'برج الساعة', url: 'assets/hero/idlib-day.jpg', credit: 'من صور المستخدم' },
+  { id: 'sword', name: 'دمشق', place: 'السيف الدمشقي', url: 'assets/hero/sword.jpg', credit: 'من صور المستخدم' },
+  { id: 'homs', name: 'حمص', place: 'برج الساعة', url: 'assets/hero/homs.jpg', credit: 'من صور المستخدم' },
+  { id: 'umayyad', name: 'دمشق', place: 'الجامع الأموي', url: 'assets/hero/umayyad.jpg', credit: 'من صور المستخدم' },
   { id: 'aqsa', name: 'القدس', place: 'قبة الصخرة', url: 'https://commons.wikimedia.org/wiki/Special:FilePath/Jerusalem-2013%282%29-Temple%20Mount-Dome%20of%20the%20Rock%20%28SE%20exposure%29.jpg?width=1280', credit: 'Godot13 — CC BY-SA 4.0' },
   { id: 'aqsa2', name: 'القدس', place: 'المسجد الأقصى', url: 'https://commons.wikimedia.org/wiki/Special:FilePath/Jerusalem-2013-Al-Aqsa%20Mosque%2004.jpg?width=1280', credit: 'Godot13 — CC BY-SA 4.0' }
 ];
@@ -3345,7 +3348,7 @@ async function viewQuiz(root) {
    Profile ("ملفي"): account, settings, developer, privacy, about
    ===================================================================== */
 const GOOGLE_CLIENT_ID = '124871052169-t1q5cfaln855act6btprksv24bbvgllm.apps.googleusercontent.com';   // Google OAuth Web Client ID — "Sign in with Google"
-const APP_VERSION = '1.3.1';
+const APP_VERSION = '1.3.2';
 const DEV = { name: 'Ali Haj Hussain', phone: '+963956783552', phoneShown: '+963 956 783 552',
   insta: 'https://www.instagram.com/b_xl.rs' };
 
@@ -3503,7 +3506,7 @@ function viewAbout(root) {
       ${li('التلاوات: everyayah.com وmp3quran.net')}
       ${li('تسجيلات الأذان: AlAdhan.com (Islamic Network)، وحقوقها لمؤذّنيها')}
       ${li('الأذكار والأدعية: «حصن المسلم» عبر مجموعة rn0x/Adhkar-json')}
-      ${li('صور الرئيسية (Wikimedia Commons): مكة المكرمة — المسجد الحرام (Tab59، ملكية عامة)؛ إدلب — برج الساعة (CC BY 3.0)؛ دمشق — السيف الدمشقي (حماده سميسم، CC BY-SA 4.0)؛ حمص — برج الساعة (Hayan Alhasan، CC BY-SA 4.0)؛ دمشق — الجامع الأموي (Bernard Gagnon، CC BY-SA 3.0)؛ القدس — قبة الصخرة والمسجد الأقصى (Godot13، CC BY-SA 4.0). الصورة الواحدة لكل معلم تُلوَّن حسب وقت الصلاة (دافئة عند المغرب، داكنة ليلًا) وليست صورة مختلفة لكل وقت.')}
+      ${li('صور الرئيسية: مكة المكرمة — المسجد الحرام (Tab59، ملكية عامة)؛ القدس — قبة الصخرة والمسجد الأقصى (Godot13، CC BY-SA 4.0)؛ وصور إدلب (برج الساعة ليلًا ونهارًا) وحمص (برج الساعة) ودمشق (السيف الدمشقي والجامع الأموي) من صور المستخدم. كل صورة تُلوَّن حسب وقت الصلاة (دافئة عند المغرب، داكنة ليلًا) وليست صورة مختلفة لكل وقت.')}
       ${li('خط الواجهة: خط النظام، وخط المصحف: Amiri Quran (SIL OFL)')}</ul></section>
     <p class="muted" style="font-size:13px;margin:0">النصوص الدينية منقولة من مصادر مفتوحة، فيُرجى مراجعتها على مصادرها المعتمدة. إذا وجدت خطأ، تواصل مع المطوّر.</p>`);
 }
