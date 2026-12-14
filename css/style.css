@@ -80,7 +80,7 @@ button { cursor: pointer; }
 a { color: inherit; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-#view { max-width: 640px; margin: 0 auto; padding: calc(18px + var(--safe-t)) 16px calc(var(--tab-h) + var(--safe-b) + 28px); outline: none; }
+#view { max-width: 640px; margin: 0 auto; padding: 18px 16px calc(var(--tab-h) + var(--safe-b) + 28px); outline: none; }
 #view.home { padding-top: 0; }
 body.has-player #view { padding-bottom: calc(var(--tab-h) + var(--safe-b) + 112px); }
 
@@ -579,8 +579,13 @@ body.has-player #view.reader, body.has-splayer #view.reader { padding-bottom: ca
 .sheet.t-next, .sheet.t-prev { animation: none; }
 
 /* ---------- Quran index top bar: Surahs | Juz ---------- */
+/* NOTE: the sticky top below already includes the safe area (it matches the
+   app bar's bottom edge, whose height includes --safe-t), so the bar's own
+   padding must NOT add --safe-t again — on edge-to-edge phones the inset
+   is large and was counted three times (app bar + #view + this bar),
+   leaving a ~150px empty band between the app bar and the section title. */
 .q-bar {
-  position: sticky; top: 0; z-index: 11; margin: -18px -16px 10px; padding: calc(18px + var(--safe-t)) 16px 10px;
+  position: sticky; top: 0; z-index: 11; margin: -18px -16px 10px; padding: 18px 16px 10px;
   background: color-mix(in srgb, var(--bg) 94%, transparent);
   border-bottom: 1px solid var(--line);
   display: flex; flex-direction: column; gap: 10px;
@@ -835,18 +840,24 @@ body.no-scroll { overflow: hidden; }
 .adhan-item.sel .adhan-sel { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
 .adhan-item.loading .adhan-play, .adhan-item.loading .adhan-sel { opacity: .65; }
 .adhan-item.loading .adhan-play:disabled, .adhan-item.loading .adhan-sel:disabled { cursor: wait; }
-.adhan-play-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: none; }
-.adhan-prog { width: 48px; height: 3px; border-radius: 2px; background: var(--surface-2); overflow: hidden; }
-.adhan-prog i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
-.adhan-prog.indet i { width: 40%; animation: progSlide 1s linear infinite; }
-@keyframes progSlide { from { margin-inline-start: -40%; } to { margin-inline-start: 100%; } }
-.adhan-dl { flex: none; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); border-radius: 12px; min-width: 40px; min-height: 40px; padding: 0 10px; font-size: 16px; }
-.adhan-dl:disabled { opacity: .65; cursor: wait; }
-.adhan-dl.done { color: var(--sage); border-color: var(--sage); }
-/* per-surah recitation download (next to the play row) */
-.rec-dl { flex: none; align-self: center; border: 1px solid var(--line); background: var(--surface-2); color: var(--text); border-radius: 12px; min-width: 40px; min-height: 40px; padding: 0 10px; font-size: 16px; }
-.rec-dl:disabled { opacity: .65; cursor: wait; }
-.rec-dl.done { color: var(--sage); border-color: var(--sage); }
+/* ---------- download badge (shared by adhan sounds + recitations) ----------
+   One round 42px badge everywhere: download arrow when idle, a progress
+   ring while downloading (percent in the middle when the host reports it,
+   a spinning arc for opaque hosts with no progress), a sage check when the
+   file is saved on the device. The old thin bar under the play button is
+   gone — progress lives on the badge itself, next to the action. */
+.dl-badge { position: relative; flex: none; width: 42px; height: 42px; border-radius: 50%; border: 1.5px solid var(--line); background: var(--surface-2); color: var(--text); display: grid; place-items: center; padding: 0; }
+.dl-badge .dl-ic { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.dl-badge.done { color: var(--sage); border-color: var(--sage); background: color-mix(in srgb, var(--sage) 14%, var(--surface-2)); }
+.dl-badge:disabled { cursor: wait; }
+.dl-ring { position: absolute; inset: -1.5px; width: 42px; height: 42px; }
+.dl-ring circle { fill: none; stroke-width: 2.5; }
+.dl-ring .dl-track { stroke: var(--line); }
+.dl-ring .dl-arc { stroke: var(--accent); stroke-linecap: round; stroke-dasharray: 100.5; transform: rotate(-90deg); transform-origin: 18px 18px; }
+.dl-ring.indet .dl-arc { stroke-dasharray: 25 75.5; animation: dlSpin 1s linear infinite; }
+@keyframes dlSpin { from { transform: rotate(-90deg); } to { transform: rotate(270deg); } }
+.dl-pct { font-size: 11px; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; line-height: 1; }
+.adhan-dl, .rec-dl { /* same badge, two homes: keep the old classes as aliases */ }
 /* bookmark rows in the Quran view (link + delete) */
 .bm-row { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); }
 .bm-row .ayah-hit { flex: 1; min-width: 0; border-bottom: 0; }

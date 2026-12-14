@@ -165,7 +165,6 @@ const BEADS = {
 /* ---------- settings ---------- */
 const DEFAULTS = {
   method: 'MuslimWorldLeague',
-  madhab: 'shafi',
   adhan: { fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true },
   adhanSound: true,
   reciter: 'Alafasy_128kbps',
@@ -183,6 +182,7 @@ const DEFAULTS = {
   customAccent: '#E3C275'
 };
 const S = Object.assign({}, DEFAULTS, store.get('settings', {}));
+delete S.madhab; /* the madhhab setting was removed; drop any saved value */
 S.adhan = Object.assign({}, DEFAULTS.adhan, S.adhan);
 /* One-time migration (v18): the default adhan is now Ahmed Al-Nafis (a1).
    Users who never changed the adhan (still on the old default a9) move to a1;
@@ -316,7 +316,7 @@ function dayKey(d) { return dtf('en-CA', { ...tzOpt() }).format(d); }
 function calc(date) {
   const c = new adhan.Coordinates(loc.lat, loc.lng);
   const p = (adhan.CalculationMethod[S.method] || adhan.CalculationMethod.MuslimWorldLeague)();
-  p.madhab = S.madhab === 'hanafi' ? adhan.Madhab.Hanafi : adhan.Madhab.Shafi;
+  p.madhab = adhan.Madhab.Shafi; /* Asr always by the majority (Shafi'i) factor; no madhhab setting */
   return new adhan.PrayerTimes(c, date, p);
 }
 
@@ -474,6 +474,22 @@ async function cacheMediaFile(url, onProgress) {
 }
 const isMediaCached = async url => { try { return !!(await (await mediaCache()).match(url)); } catch { return false; } };
 
+/* --- Shared download badge (adhan sounds + recitations) ---
+   One round badge everywhere: download arrow when idle, a progress ring
+   while downloading (percent in the middle when the host reports it, a
+   spinning arc for opaque hosts with no progress), a sage check when the
+   file is saved on the device. */
+const DL_RING_C = 100.5; /* 2π × 16, the ring circle's circumference */
+const DL_ARROW = '<svg class="dl-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v10.5M7.5 10.5 12 15l4.5-4.5"/><path d="M5 19.5h14"/></svg>';
+const DL_CHECK = '<svg class="dl-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 12.5l4.5 4.5L18.5 8"/></svg>';
+const dlBadgeHTML = st => {
+  if (st === 'done') return DL_CHECK;
+  if (st === 'idle') return DL_ARROW;
+  const pct = st.pct;
+  const off = pct >= 0 ? (DL_RING_C * (1 - pct / 100)).toFixed(1) : 0;
+  return `<svg class="dl-ring${pct < 0 ? ' indet' : ''}" viewBox="0 0 36 36" aria-hidden="true"><circle class="dl-track" cx="18" cy="18" r="16"/><circle class="dl-arc" cx="18" cy="18" r="16" style="stroke-dasharray:${pct < 0 ? '25 75.5' : DL_RING_C};stroke-dashoffset:${off}"/></svg>${pct >= 0 ? `<span class="dl-pct">${AR(pct)}٪</span>` : ''}`;
+};
+
 /* --- Adhan downloads (persisted under ams:adhans:downloaded) --- */
 const adhansDownloaded = () => store.get('adhans:downloaded', []);
 const isAdhanDownloaded = id => adhansDownloaded().includes(id);
@@ -514,6 +530,7 @@ function markRecDownloaded(recId, n) {
   spEvent();
 }
 const recDlBusy = new Set();
+const REC_DL = { key: null, pct: -1 }; /* live progress of the recitation being downloaded (ring on its badge) */
 /* A surah listened to once is saved in the background, so it plays offline afterwards. */
 function ensureRecCached(rec, n) {
   if (isRecDownloaded(rec.id, n)) return;
@@ -521,9 +538,9 @@ function ensureRecCached(rec, n) {
     .then(ok => { if (ok) markRecDownloaded(rec.id, n); })
     .catch(() => {});
 }
-async function downloadRecitation(rec, n) {
+async function downloadRecitation(rec, n, onProgress) {
   if (isRecDownloaded(rec.id, n)) return true;
-  const ok = await cacheMediaFile(new URL(recUrl(rec, n), document.baseURI).href);
+  const ok = await cacheMediaFile(new URL(recUrl(rec, n), document.baseURI).href, onProgress);
   if (ok) markRecDownloaded(rec.id, n);
   return ok;
 }
@@ -964,11 +981,12 @@ function useMyLocation(done) {
     let settled = false;
     const cleanup = () => { clearTimeout(to); delete window.__anaLocation; delete window.__anaLocationError; };
     /* Safety net: if the bridge never answers, fall through to the
-       browser geolocation path instead of hanging. */
+       browser geolocation path instead of hanging. (30s: the native
+       fetch waits up to 25s for a fix.) */
     const to = setTimeout(() => {
       if (settled) return; settled = true; cleanup();
       browserGeolocation(done);
-    }, 20000);
+    }, 30000);
     window.__anaLocation = (lat, lng) => {
       if (settled) return; settled = true; cleanup();
       applyGpsFix(lat, lng, done);
@@ -2043,14 +2061,14 @@ async function viewRecitationReciter(root, id) {
     <div class="rec-head"><div class="rec-av" aria-hidden="true">${rec.name.charAt(0)}</div>
       <div><h1>${rec.name}</h1><p class="muted" style="margin:2px 0 0">${rec.note}، ${AR(rec.surahs.length)} سورة</p></div></div>
     <button class="btn primary" id="play-all" type="button">▶ تشغيل الكل</button>
-    <p class="muted" style="font-size:12.5px;margin:0">زر ⬇ بجانب كل سورة يحفظها على جهازك فتعمل دون إنترنت، والسورة التي تستمع إليها تُحفَظ تلقائيًا.</p>
+    <p class="muted" style="font-size:12.5px;margin:0">زر التحميل الدائري بجانب كل سورة يحفظها على جهازك فتعمل دون إنترنت، والسورة التي تستمع إليها تُحفَظ تلقائيًا.</p>
     ${rec.warn ? `<div class="notice"><span>${rec.warn}</span></div>` : ''}
     <ul class="surah-list" id="rec-surahs">${rec.surahs.map(n => { const s = q[n - 1]; return `<li>
       <button class="sr" data-n="${n}" type="button">
         <div class="s-num"><span>${AR(n)}</span></div>
         <div class="s-grow"><div class="s-name">${s.n}</div><div class="s-meta">${s.ty === 1 ? 'مكية' : 'مدنية'}، ${AR(s.v.length)} آية</div></div>
         <span class="sr-play" aria-hidden="true">▶</span></button>
-      <button class="rec-dl" data-n="${n}" type="button" aria-label="تحميل سورة ${s.n} للاستماع دون إنترنت">⬇</button></li>`; }).join('')}</ul>
+      <button class="rec-dl dl-badge" data-n="${n}" type="button" aria-label="تحميل سورة ${s.n} للاستماع دون إنترنت"></button></li>`; }).join('')}</ul>
   </div>`;
 
   const paint = () => {
@@ -2063,7 +2081,7 @@ async function viewRecitationReciter(root, id) {
       const n = +b.dataset.n, k = recKey(rec.id, n);
       const busy = recDlBusy.has(k), saved = isRecDownloaded(rec.id, n);
       b.disabled = busy;
-      b.textContent = busy ? '↻' : (saved ? '✓' : '⬇');
+      b.innerHTML = busy ? dlBadgeHTML({ pct: REC_DL.key === k ? REC_DL.pct : -1 }) : saved ? dlBadgeHTML('done') : dlBadgeHTML('idle');
       b.classList.toggle('done', saved && !busy);
     });
   };
@@ -2077,9 +2095,9 @@ async function viewRecitationReciter(root, id) {
       const n = +dl.dataset.n, k = recKey(rec.id, n);
       if (isRecDownloaded(rec.id, n)) { toast('هذه السورة محفوظة — تعمل دون إنترنت'); return; }
       if (recDlBusy.has(k)) return;
-      recDlBusy.add(k); paint();
-      const ok = await downloadRecitation(rec, n);
-      recDlBusy.delete(k); paint();
+      recDlBusy.add(k); REC_DL.key = k; REC_DL.pct = -1; paint();
+      const ok = await downloadRecitation(rec, n, pct => { REC_DL.pct = pct; spEvent(); });
+      recDlBusy.delete(k); REC_DL.key = null; REC_DL.pct = -1; paint();
       toast(ok ? 'تم حفظ السورة — تعمل دون إنترنت' : 'تعذّر التحميل. تحقق من الاتصال.');
       return;
     }
@@ -2369,8 +2387,6 @@ function viewSettings(root) {
       ${locPickerHTML('st')}
       <label class="field">طريقة الحساب
         <select id="method">${opts(METHODS, S.method)}</select></label>
-      <label class="field">المذهب (وقت العصر)
-        <select id="madhab"><option value="shafi" ${S.madhab === 'shafi' ? 'selected' : ''}>الجمهور (شافعي، مالكي، حنبلي)</option><option value="hanafi" ${S.madhab === 'hanafi' ? 'selected' : ''}>حنفي</option></select></label>
     </section>
 
     <section class="set-card">
@@ -2418,7 +2434,6 @@ function viewSettings(root) {
   $('#geo').onclick = () => useMyLocation(() => { $('#cur-loc').textContent = loc.n; });
   bindLocPicker('st', () => { $('#cur-loc').textContent = loc.n; $('#method').value = S.method; toast('تم تحديد المدينة وطريقة الحساب'); });
   bind('method', el => { S.method = el.value; scheduleAdhan(); });
-  bind('madhab', el => { S.madhab = el.value; scheduleAdhan(); });
   bind('sound', el => { S.adhanSound = el.checked; });
   bind('reciter', el => { S.reciter = el.value; });
   bind('bism', el => { S.bism = el.checked; });
@@ -2998,15 +3013,12 @@ function viewAdhans(root) {
     <div><h1>اختيار الأذان</h1><p class="muted" style="margin:6px 0 0">جرّب كل أذان قبل أن تختاره. المختار هو الذي يُشغَّل وقت الصلاة. أذانا الفجر لهما زر «للفجر» ويُشغَّلان في صلاة الفجر فقط.</p></div>
     <div class="adhan-list">${ADHANS.map(a => `
       <div class="adhan-item" data-id="${a.id}">
-        <div class="adhan-play-wrap">
-          <button class="adhan-play" type="button" aria-label="تجربة ${a.name}"><span class="ic">▶</span></button>
-          <div class="adhan-prog" hidden><i></i></div>
-        </div>
+        <button class="adhan-play" type="button" aria-label="تجربة ${a.name}"><span class="ic">▶</span></button>
         <div class="adhan-info"><strong>${a.name}</strong><small>${a.note || ''}</small></div>
-        <button class="adhan-dl" type="button" aria-label="تحميل ${a.name}">⬇</button>
+        <button class="adhan-dl dl-badge" type="button" aria-label="تحميل ${a.name}"></button>
         <button class="adhan-sel" type="button"></button>
       </div>`).join('')}</div>
-    <p class="muted" style="font-size:12.5px;margin:0">التسجيلات تُبَثّ من موقع AlAdhan.com (Islamic Network) وتحتاج اتصالًا بالإنترنت. إذا تعذّر تحميل أذان يظهر عليه «تعذّر التحميل»، وتُشغَّل نغمة التنبيه القصيرة. الأذان الذي تحمّله بزر ⬇ يُحفَظ على جهازك (✓) ويُشغَّل دون إنترنت، والأذان الذي تستمع إليه يُحفَظ تلقائيًا. حقوق التسجيلات لمؤذّنيها.</p>
+    <p class="muted" style="font-size:12.5px;margin:0">التسجيلات تُبَثّ من موقع AlAdhan.com (Islamic Network) وتحتاج اتصالًا بالإنترنت. إذا تعذّر تحميل أذان يظهر عليه «تعذّر التحميل»، وتُشغَّل نغمة التنبيه القصيرة. الأذان الذي تحمّله بزر التحميل الدائري يُحفَظ على جهازك (✓) ويُشغَّل دون إنترنت، والأذان الذي تستمع إليه يُحفَظ تلقائيًا. حقوق التسجيلات لمؤذّنيها.</p>
   </div>`;
   const paint = () => $$('.adhan-item', root).forEach(el => {
     const id = el.dataset.id, a = adhanById(id), on = ADH.id === id, sel = S.adhanId === id;
@@ -3024,18 +3036,9 @@ function viewAdhans(root) {
     const downloading = ADH.dlId === id && !loading && ADH.pct < 100;
     dl.disabled = downloading;
     const saved = isAdhanDownloaded(id);
-    dl.textContent = downloading ? '↻' : (saved ? '✓' : '⬇');
+    dl.innerHTML = downloading ? dlBadgeHTML({ pct: ADH.pct }) : saved ? dlBadgeHTML('done') : dlBadgeHTML('idle');
     dl.classList.toggle('done', saved && !downloading);
-    const prog = $('.adhan-prog', el), bar = prog.querySelector('i');
-    if (downloading) {
-      prog.hidden = false;
-      prog.classList.toggle('indet', ADH.pct < 0);
-      bar.style.width = ADH.pct >= 0 ? ADH.pct + '%' : '';
-      if (ADH.pct >= 0) $('small', el).textContent = 'جارٍ التحميل ' + ADH.pct + '٪';
-    } else {
-      prog.hidden = true;
-      bar.style.width = '';
-    }
+    if (downloading) $('small', el).textContent = 'جارٍ التحميل…';
     $('.adhan-sel', el).textContent = a.fajr ? (S.fajrAdhan === id ? '✓ للفجر' : 'للفجر') : (sel ? '✓ المختار' : 'اختيار');
   });
   root.addEventListener('click', async e => {
@@ -3530,7 +3533,7 @@ async function viewQuiz(root) {
    Profile ("ملفي"): account, settings, developer, privacy, about
    ===================================================================== */
 const GOOGLE_CLIENT_ID = '124871052169-t1q5cfaln855act6btprksv24bbvgllm.apps.googleusercontent.com';   // Google OAuth Web Client ID — "Sign in with Google"
-const APP_VERSION = '1.3.4';
+const APP_VERSION = '1.3.5';
 const DEV = { name: 'Ali Haj Hussain', phone: '+963956783552', phoneShown: '+963 956 783 552',
   insta: 'https://www.instagram.com/b_xl.rs' };
 
