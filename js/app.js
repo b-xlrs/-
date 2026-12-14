@@ -203,6 +203,10 @@ function setLoc(l) {
   scheduleAdhan();
   paintAppbar();
 }
+/* A saved GPS location from before names were resolved still says
+   «موقعي الحالي»: resolve its name once in the background (saved
+   coordinates only — no location prompt). */
+if (loc.n === 'موقعي الحالي' && isFinite(loc.lat) && isFinite(loc.lng)) applyResolvedPlaceName(loc.lat, loc.lng);
 
 const isDark = () => S.theme === 'dark' || (S.theme === 'auto' && !matchMedia('(prefers-color-scheme: light)').matches);
 function applyTheme() {
@@ -955,13 +959,74 @@ function useMyLocation(done) {
   toast('جارٍ تحديد الموقع…');
   navigator.geolocation.getCurrentPosition(
     pos => {
-      setLoc({ n: 'موقعي الحالي', lat: pos.coords.latitude, lng: pos.coords.longitude, tz: null });
+      const lat = pos.coords.latitude, lng = pos.coords.longitude;
+      /* Apply the coordinates at once so prayer times update immediately,
+         then resolve the place name (area + city + governorate) in the
+         background — a slow or failed lookup must never block the times. */
+      setLoc({ n: 'موقعي الحالي', lat, lng, tz: null });
       toast('تم تحديث الموقع');
       done && done();
+      applyResolvedPlaceName(lat, lng);
     },
     () => toast('تعذّر تحديد الموقع. اختر مدينتك يدويًا من الإعدادات.'),
-    { enableHighAccuracy: false, timeout: 15000, maximumAge: 3600000 }
+    { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
   );
+}
+
+/* ---------- reverse-geocode (Nominatim) ---------- */
+/* Turn coordinates into «الحي، المدينة، المحافظة» from the most specific
+   address parts available. Real Nominatim shapes (ar, Syria):
+   - city centre: neighbourhood «حي بستان غنوم»، city «إدلب»، state «محافظة إدلب»
+     → «حي بستان غنوم، إدلب» (the governorate adds nothing when it is the city)
+   - rural: hamlet «طورلاها»، district «منطقة حارم»، state «محافظة إدلب»
+     → «طورلاها، منطقة حارم، محافظة إدلب»
+   - Damascus: city can be a municipality («بلدية المهاجرين») — skipped, the
+     city is derived from the district («منطقة دمشق» → «دمشق»). */
+function formatPlaceName(a) {
+  if (!a) return '';
+  const area = a.suburb || a.neighbourhood || a.hamlet || a.village || a.quarter || a.residential || null;
+  let city = a.city || a.town || a.municipality || null;
+  if (city && /^بلدية\s/.test(city)) city = null; /* municipality, not the city */
+  const district = a.district || a.state_district || a.subdistrict || a.county || null;
+  const gov = a.state || null;
+  const govCore = gov ? gov.replace(/^محافظة\s+/, '') : null;
+  let districtPart = null;
+  if (!city && district) {
+    const dc = district.replace(/^(منطقة|ناحية)\s+/, '');
+    if (govCore && dc === govCore) city = dc; /* the district IS the city */
+    else districtPart = district;
+  }
+  const parts = [];
+  if (area) parts.push(area);
+  if (city) parts.push(city);
+  else if (districtPart) parts.push(districtPart);
+  if (gov && govCore !== city && (!districtPart || govCore !== districtPart.replace(/^(منطقة|ناحية)\s+/, ''))) parts.push(gov);
+  return parts.join('، ');
+}
+async function reverseGeocode(lat, lng) {
+  const ctl = new AbortController();
+  const to = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&zoom=14&accept-language=ar`, { headers: { Accept: 'application/json' }, signal: ctl.signal });
+    if (!r.ok) return null;
+    const d = await r.json();
+    const name = formatPlaceName(d.address);
+    if (!name) return null;
+    const a = d.address;
+    return { name, area: a.suburb || a.neighbourhood || a.hamlet || a.village || a.quarter || a.residential || null, city: a.city || a.town || a.municipality || null, district: a.district || a.state_district || a.subdistrict || a.county || null, gov: a.state || null };
+  } catch { return null; /* offline / no network: keep the generic name */ }
+  finally { clearTimeout(to); }
+}
+/* Resolve the name for already-known coordinates and save it with the
+   location (area/city/governorate persist, so no re-lookup on reload).
+   Only called after a fresh GPS fix, or once at boot for a saved GPS
+   location that still has the generic name — never prompts for location. */
+async function applyResolvedPlaceName(lat, lng) {
+  const p = await reverseGeocode(lat, lng);
+  if (!p) return;
+  if (!loc || loc.lat !== lat || loc.lng !== lng) return; /* user moved on */
+  setLoc({ ...loc, n: p.name, area: p.area, city: p.city, district: p.district, gov: p.gov });
+  const cl = $('#cur-loc'); if (cl) cl.textContent = loc.n + (loc.fallback ? ' (افتراضي)' : '');
 }
 
 /* =====================================================================
@@ -3348,7 +3413,7 @@ async function viewQuiz(root) {
    Profile ("ملفي"): account, settings, developer, privacy, about
    ===================================================================== */
 const GOOGLE_CLIENT_ID = '124871052169-t1q5cfaln855act6btprksv24bbvgllm.apps.googleusercontent.com';   // Google OAuth Web Client ID — "Sign in with Google"
-const APP_VERSION = '1.3.2';
+const APP_VERSION = '1.3.3';
 const DEV = { name: 'Ali Haj Hussain', phone: '+963956783552', phoneShown: '+963 956 783 552',
   insta: 'https://www.instagram.com/b_xl.rs' };
 

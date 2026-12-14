@@ -154,7 +154,9 @@ label.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; 
    ===================================================================== */
 .hero {
   position: relative; margin: 0 -16px; max-width: calc(100% + 32px); aspect-ratio: 16 / 9; height: auto; min-height: 300px;
-  border-radius: 0 0 30px 30px; overflow: hidden; color: #fff; isolation: isolate;
+  /* Square corners on purpose: the old 30px bottom radius left curved gaps
+     of page background at the hero's bottom corners ("extra edges"). */
+  border-radius: 0; overflow: hidden; color: #fff; isolation: isolate;
   background: #0B1533;
 }
 /* NOTE: never give .hero a definite height (e.g. height: clamp(...)): with
