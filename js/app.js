@@ -50,28 +50,28 @@ const norm = s => s
 
 /* ---------- static data ---------- */
 const CITIES = [
-  { n: 'مكة المكرمة', lat: 21.4225, lng: 39.8262, tz: 'Asia/Riyadh', m: 'UmmAlQura' },
-  { n: 'المدينة المنورة', lat: 24.4709, lng: 39.6122, tz: 'Asia/Riyadh', m: 'UmmAlQura' },
-  { n: 'الرياض', lat: 24.7136, lng: 46.6753, tz: 'Asia/Riyadh', m: 'UmmAlQura' },
-  { n: 'القدس', lat: 31.7683, lng: 35.2137, tz: 'Asia/Jerusalem', m: 'MuslimWorldLeague' },
-  { n: 'دمشق', lat: 33.5138, lng: 36.2765, tz: 'Asia/Damascus', m: 'MuslimWorldLeague' },
-  { n: 'بيروت', lat: 33.8938, lng: 35.5018, tz: 'Asia/Beirut', m: 'MuslimWorldLeague' },
-  { n: 'عمّان', lat: 31.9454, lng: 35.9284, tz: 'Asia/Amman', m: 'MuslimWorldLeague' },
-  { n: 'بغداد', lat: 33.3152, lng: 44.3661, tz: 'Asia/Baghdad', m: 'MuslimWorldLeague' },
-  { n: 'القاهرة', lat: 30.0444, lng: 31.2357, tz: 'Africa/Cairo', m: 'Egyptian' },
-  { n: 'دبي', lat: 25.2048, lng: 55.2708, tz: 'Asia/Dubai', m: 'Dubai' },
-  { n: 'الدوحة', lat: 25.2854, lng: 51.531, tz: 'Asia/Qatar', m: 'Qatar' },
-  { n: 'الكويت', lat: 29.3759, lng: 47.9774, tz: 'Asia/Kuwait', m: 'Kuwait' },
-  { n: 'إسطنبول', lat: 41.0082, lng: 28.9784, tz: 'Europe/Istanbul', m: 'Turkey' },
-  { n: 'أنقرة', lat: 39.9334, lng: 32.8597, tz: 'Europe/Istanbul', m: 'Turkey' },
-  { n: 'أضنة', lat: 37.0, lng: 35.3213, tz: 'Europe/Istanbul', m: 'Turkey' },
-  { n: 'غازي عنتاب', lat: 37.0662, lng: 37.3833, tz: 'Europe/Istanbul', m: 'Turkey' },
-  { n: 'الجزائر', lat: 36.7538, lng: 3.0588, tz: 'Africa/Algiers', m: 'MuslimWorldLeague' },
-  { n: 'الرباط', lat: 34.0209, lng: -6.8416, tz: 'Africa/Casablanca', m: 'MuslimWorldLeague' },
-  { n: 'تونس', lat: 36.8065, lng: 10.1815, tz: 'Africa/Tunis', m: 'MuslimWorldLeague' },
-  { n: 'لندن', lat: 51.5072, lng: -0.1276, tz: 'Europe/London', m: 'MuslimWorldLeague' },
-  { n: 'برلين', lat: 52.52, lng: 13.405, tz: 'Europe/Berlin', m: 'MuslimWorldLeague' },
-  { n: 'نيويورك', lat: 40.7128, lng: -74.006, tz: 'America/New_York', m: 'NorthAmerica' }
+  { n: 'مكة المكرمة', c: 'السعودية', lat: 21.4225, lng: 39.8262, tz: 'Asia/Riyadh', m: 'UmmAlQura' },
+  { n: 'المدينة المنورة', c: 'السعودية', lat: 24.4709, lng: 39.6122, tz: 'Asia/Riyadh', m: 'UmmAlQura' },
+  { n: 'الرياض', c: 'السعودية', lat: 24.7136, lng: 46.6753, tz: 'Asia/Riyadh', m: 'UmmAlQura' },
+  { n: 'القدس', c: 'فلسطين', lat: 31.7683, lng: 35.2137, tz: 'Asia/Jerusalem', m: 'MuslimWorldLeague' },
+  { n: 'دمشق', c: 'سوريا', lat: 33.5138, lng: 36.2765, tz: 'Asia/Damascus', m: 'MuslimWorldLeague' },
+  { n: 'بيروت', c: 'لبنان', lat: 33.8938, lng: 35.5018, tz: 'Asia/Beirut', m: 'MuslimWorldLeague' },
+  { n: 'عمّان', c: 'الأردن', lat: 31.9454, lng: 35.9284, tz: 'Asia/Amman', m: 'MuslimWorldLeague' },
+  { n: 'بغداد', c: 'العراق', lat: 33.3152, lng: 44.3661, tz: 'Asia/Baghdad', m: 'MuslimWorldLeague' },
+  { n: 'القاهرة', c: 'مصر', lat: 30.0444, lng: 31.2357, tz: 'Africa/Cairo', m: 'Egyptian' },
+  { n: 'دبي', c: 'الإمارات', lat: 25.2048, lng: 55.2708, tz: 'Asia/Dubai', m: 'Dubai' },
+  { n: 'الدوحة', c: 'قطر', lat: 25.2854, lng: 51.531, tz: 'Asia/Qatar', m: 'Qatar' },
+  { n: 'الكويت', c: 'الكويت', lat: 29.3759, lng: 47.9774, tz: 'Asia/Kuwait', m: 'Kuwait' },
+  { n: 'إسطنبول', c: 'تركيا', lat: 41.0082, lng: 28.9784, tz: 'Europe/Istanbul', m: 'Turkey' },
+  { n: 'أنقرة', c: 'تركيا', lat: 39.9334, lng: 32.8597, tz: 'Europe/Istanbul', m: 'Turkey' },
+  { n: 'أضنة', c: 'تركيا', lat: 37.0, lng: 35.3213, tz: 'Europe/Istanbul', m: 'Turkey' },
+  { n: 'غازي عنتاب', c: 'تركيا', lat: 37.0662, lng: 37.3833, tz: 'Europe/Istanbul', m: 'Turkey' },
+  { n: 'الجزائر', c: 'الجزائر', lat: 36.7538, lng: 3.0588, tz: 'Africa/Algiers', m: 'MuslimWorldLeague' },
+  { n: 'الرباط', c: 'المغرب', lat: 34.0209, lng: -6.8416, tz: 'Africa/Casablanca', m: 'MuslimWorldLeague' },
+  { n: 'تونس', c: 'تونس', lat: 36.8065, lng: 10.1815, tz: 'Africa/Tunis', m: 'MuslimWorldLeague' },
+  { n: 'لندن', c: 'بريطانيا', lat: 51.5072, lng: -0.1276, tz: 'Europe/London', m: 'MuslimWorldLeague' },
+  { n: 'برلين', c: 'ألمانيا', lat: 52.52, lng: 13.405, tz: 'Europe/Berlin', m: 'MuslimWorldLeague' },
+  { n: 'نيويورك', c: 'أمريكا', lat: 40.7128, lng: -74.006, tz: 'America/New_York', m: 'NorthAmerica' }
 ];
 
 const METHODS = {
@@ -955,20 +955,53 @@ async function viewToday(root) {
 }
 
 function useMyLocation(done) {
-  if (!navigator.geolocation) { toast('المتصفح لا يدعم تحديد الموقع'); return; }
   toast('جارٍ تحديد الموقع…');
+  /* Inside the Android app, GPS comes from the device through the native
+     bridge (the WebView has no location permission of its own, so
+     navigator.geolocation cannot work there). In a normal browser this
+     block is skipped and the browser path below runs exactly as before. */
+  if (typeof window.AnaMuslim?.requestLocation === 'function') {
+    let settled = false;
+    const cleanup = () => { clearTimeout(to); delete window.__anaLocation; delete window.__anaLocationError; };
+    /* Safety net: if the bridge never answers, fall through to the
+       browser geolocation path instead of hanging. */
+    const to = setTimeout(() => {
+      if (settled) return; settled = true; cleanup();
+      browserGeolocation(done);
+    }, 20000);
+    window.__anaLocation = (lat, lng) => {
+      if (settled) return; settled = true; cleanup();
+      applyGpsFix(lat, lng, done);
+    };
+    window.__anaLocationError = reason => {
+      if (settled) return; settled = true; cleanup();
+      browserGeolocation(done, reason);
+    };
+    try { window.AnaMuslim.requestLocation(); }
+    catch { if (!settled) { settled = true; cleanup(); browserGeolocation(done); } }
+    return;
+  }
+  browserGeolocation(done);
+}
+
+/* Shared success path for the native bridge and browser geolocation:
+   apply the coordinates at once so prayer times update immediately,
+   then resolve the place name (area + city + governorate) in the
+   background — a slow or failed lookup must never block the times. */
+function applyGpsFix(lat, lng, done) {
+  setLoc({ n: 'موقعي الحالي', lat, lng, tz: null });
+  toast('تم تحديث الموقع');
+  done && done();
+  applyResolvedPlaceName(lat, lng);
+}
+
+function browserGeolocation(done, bridgeReason) {
+  if (!navigator.geolocation) { toast('المتصفح لا يدعم تحديد الموقع'); return; }
   navigator.geolocation.getCurrentPosition(
-    pos => {
-      const lat = pos.coords.latitude, lng = pos.coords.longitude;
-      /* Apply the coordinates at once so prayer times update immediately,
-         then resolve the place name (area + city + governorate) in the
-         background — a slow or failed lookup must never block the times. */
-      setLoc({ n: 'موقعي الحالي', lat, lng, tz: null });
-      toast('تم تحديث الموقع');
-      done && done();
-      applyResolvedPlaceName(lat, lng);
-    },
-    () => toast('تعذّر تحديد الموقع. اختر مدينتك يدويًا من الإعدادات.'),
+    pos => applyGpsFix(pos.coords.latitude, pos.coords.longitude, done),
+    () => toast(bridgeReason === 'disabled'
+      ? 'GPS غير مفعّل. فعّله من إعدادات الهاتف، أو اختر مدينتك يدويًا من الإعدادات.'
+      : 'تعذّر تحديد الموقع. اختر مدينتك يدويًا من الإعدادات.'),
     { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 }
   );
 }
@@ -2295,7 +2328,6 @@ function viewTasbih(root) {
    ===================================================================== */
 function viewSettings(root) {
   const opts = (obj, cur) => Object.entries(obj).map(([k, v]) => `<option value="${k}" ${k === cur ? 'selected' : ''}>${v}</option>`).join('');
-  const cityOpts = CITIES.map((c, i) => `<option value="${i}">${c.n}</option>`).join('');
   const hd = (ic, t) => `<header class="set-hd"><span class="set-ic">${ic}</span><h2>${t}</h2></header>`;
   const I = {
     pin: svg('<path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.4"/>'),
@@ -2334,8 +2366,7 @@ function viewSettings(root) {
       ${hd(I.pin, 'الموقع ومواقيت الصلاة')}
       <div class="set-row"><span class="muted">الموقع الحالي</span><strong id="cur-loc">${loc.n}${loc.fallback ? ' (افتراضي)' : ''}</strong></div>
       <button class="btn primary" id="geo" type="button">استخدم موقعي</button>
-      <label class="field">أو اختر مدينة
-        <select id="city"><option value="">— اختر —</option>${cityOpts}</select></label>
+      ${locPickerHTML('st')}
       <label class="field">طريقة الحساب
         <select id="method">${opts(METHODS, S.method)}</select></label>
       <label class="field">المذهب (وقت العصر)
@@ -2385,13 +2416,7 @@ function viewSettings(root) {
   paintTheme();
 
   $('#geo').onclick = () => useMyLocation(() => { $('#cur-loc').textContent = loc.n; });
-  bind('city', el => {
-    const c = CITIES[+el.value];
-    if (!c) return;
-    chooseCity(+el.value); $('#method').value = c.m;
-    $('#cur-loc').textContent = c.n;
-    toast('تم تحديد المدينة وطريقة الحساب');
-  });
+  bindLocPicker('st', () => { $('#cur-loc').textContent = loc.n; $('#method').value = S.method; toast('تم تحديد المدينة وطريقة الحساب'); });
   bind('method', el => { S.method = el.value; scheduleAdhan(); });
   bind('madhab', el => { S.madhab = el.value; scheduleAdhan(); });
   bind('sound', el => { S.adhanSound = el.checked; });
@@ -2686,15 +2711,107 @@ function chooseCity(i) {
   S.method = c.m; saveS();
   setLoc({ n: c.n, lat: c.lat, lng: c.lng, tz: c.tz });
 }
+
+/* ---------- manual location picker: country → governorate → region + search ----------
+   One component used in Settings and in the location dialog (same HTML, same
+   logic, different id prefix). Syrian regions live in data/syria-regions.json,
+   loaded lazily on first open so boot stays light. */
+let SYRIA = null; /* { governorates: [{ n, lat, lng, places: [{ n, lat, lng, approx? }] }] } */
+async function loadSyria() {
+  if (SYRIA) return SYRIA;
+  try {
+    const r = await fetch('data/syria-regions.json');
+    if (!r.ok) throw 0;
+    SYRIA = await r.json();
+  } catch { SYRIA = { governorates: [] }; }
+  return SYRIA;
+}
+function locPickerHTML(p) {
+  return `
+  <div class="loc-picker">
+    <label class="field">ابحث عن مدينة أو منطقة…
+      <input type="search" id="${p}-search" placeholder="ابحث عن مدينة أو منطقة…" autocomplete="off"></label>
+    <div class="loc-results" id="${p}-results" hidden></div>
+    <label class="field">الدولة
+      <select id="${p}-country"><option value="">— اختر —</option></select></label>
+    <label class="field" id="${p}-gov-wrap" hidden>المحافظة
+      <select id="${p}-gov"><option value="">— اختر —</option></select></label>
+    <label class="field" id="${p}-region-wrap" hidden>المنطقة / المدينة
+      <select id="${p}-region"><option value="">— اختر —</option></select></label>
+  </div>`;
+}
+/* All pickable places: Syrian regions (with governorate) + world cities. */
+function allPlaces() {
+  const sy = (SYRIA?.governorates || []).flatMap(g => g.places.map(pl => ({
+    n: pl.n, gov: g.n, country: 'سوريا', lat: pl.lat, lng: pl.lng, approx: !!pl.approx
+  })));
+  const cities = CITIES.map((c, i) => ({ n: c.n, gov: null, country: c.c, lat: c.lat, lng: c.lng, cityIdx: i }));
+  return [...sy, ...cities];
+}
+function selectPlace(h) {
+  if (h.cityIdx != null) { chooseCity(h.cityIdx); return; }
+  /* Syrian region: name «المنطقة، المحافظة» (just the name when the region
+     is the governorate capital itself), Asia/Damascus, MWL method. */
+  S.method = 'MuslimWorldLeague'; saveS();
+  setLoc({ n: h.n === h.gov ? h.n : `${h.n}، ${h.gov}`, lat: h.lat, lng: h.lng, tz: 'Asia/Damascus' });
+}
+async function bindLocPicker(p, onSelect) {
+  const $ = id => document.getElementById(p + '-' + id);
+  const sy = await loadSyria();
+  const countries = ['سوريا', ...new Set(CITIES.map(c => c.c))];
+  $('country').innerHTML = '<option value="">— اختر —</option>' + countries.map(c => `<option value="${c}">${c}</option>`).join('');
+  let regionList = []; /* places currently offered in the region select */
+  const fill = (el, items) => { el.innerHTML = '<option value="">— اختر —</option>' + items.map((x, i) => `<option value="${i}">${x.n}</option>`).join(''); };
+  $('search').addEventListener('input', () => {
+    const v = norm($('search').value);
+    const res = $('results');
+    if (v.length < 2) { res.hidden = true; res.innerHTML = ''; return; }
+    const hits = allPlaces().filter(x => norm(x.n).includes(v) || (x.gov && norm(x.gov).includes(v))).slice(0, 8);
+    if (!hits.length) { res.hidden = true; res.innerHTML = ''; return; }
+    res.hidden = false;
+    res.innerHTML = hits.map((h, i) => `<button type="button" class="loc-result" data-i="${i}">${h.n} — ${h.gov ? h.gov + ' — ' : ''}${h.country}</button>`).join('');
+    res.querySelectorAll('.loc-result').forEach(b => b.onclick = () => { selectPlace(hits[+b.dataset.i]); onSelect && onSelect(); });
+  });
+  $('country').addEventListener('change', () => {
+    const c = $('country').value;
+    $('gov-wrap').hidden = true; $('region-wrap').hidden = true;
+    $('gov').innerHTML = '<option value="">— اختر —</option>';
+    $('region').innerHTML = '<option value="">— اختر —</option>';
+    regionList = [];
+    if (c === 'سوريا') {
+      $('gov-wrap').hidden = false;
+      fill($('gov'), sy.governorates);
+    } else if (c) {
+      regionList = CITIES.map((cc, i) => ({ ...cc, cityIdx: i })).filter(cc => cc.c === c);
+      $('region-wrap').hidden = false;
+      fill($('region'), regionList);
+    }
+  });
+  $('gov').addEventListener('change', () => {
+    const g = sy.governorates[+$('gov').value];
+    $('region-wrap').hidden = true;
+    $('region').innerHTML = '<option value="">— اختر —</option>';
+    regionList = [];
+    if (!g) return;
+    regionList = g.places.map(pl => ({ n: pl.n, gov: g.n, country: 'سوريا', lat: pl.lat, lng: pl.lng, approx: !!pl.approx }));
+    $('region-wrap').hidden = false;
+    fill($('region'), regionList);
+  });
+  $('region').addEventListener('change', () => {
+    const h = regionList[+$('region').value];
+    if (!h) return;
+    selectPlace(h);
+    onSelect && onSelect();
+  });
+}
 function openLocationSheet() {
   openDialog('الموقع', `
     <div class="dlg-row"><span class="muted">الموقع الحالي</span><strong>${loc.n}${loc.fallback ? ' (افتراضي)' : ''}</strong></div>
     <button class="btn primary ico-btn" id="dl-geo" type="button">${PIN}استخدم موقعي الحالي</button>
-    <label class="field">أو اختر مدينة
-      <select id="dl-city"><option value="">— اختر —</option>${CITIES.map((c, i) => `<option value="${i}">${c.n}</option>`).join('')}</select></label>
+    ${locPickerHTML('dl')}
     <p class="muted dlg-note">طريقة الحساب: ${METHODS[S.method]}. يمكن تغييرها من الإعدادات.</p>`, d => {
     $('#dl-geo', d).onclick = () => useMyLocation(() => { closeDialog(); route(); });
-    $('#dl-city', d).onchange = e => { if (e.target.value === '') return; chooseCity(+e.target.value); toast('تم تحديد المدينة وطريقة الحساب'); closeDialog(); route(); };
+    bindLocPicker('dl', () => { toast('تم تحديد المدينة وطريقة الحساب'); closeDialog(); route(); });
   });
 }
 function nextAdhanText() {
@@ -3413,7 +3530,7 @@ async function viewQuiz(root) {
    Profile ("ملفي"): account, settings, developer, privacy, about
    ===================================================================== */
 const GOOGLE_CLIENT_ID = '124871052169-t1q5cfaln855act6btprksv24bbvgllm.apps.googleusercontent.com';   // Google OAuth Web Client ID — "Sign in with Google"
-const APP_VERSION = '1.3.3';
+const APP_VERSION = '1.3.4';
 const DEV = { name: 'Ali Haj Hussain', phone: '+963956783552', phoneShown: '+963 956 783 552',
   insta: 'https://www.instagram.com/b_xl.rs' };
 

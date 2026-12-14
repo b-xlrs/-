@@ -986,6 +986,11 @@ body.has-player #view { padding-bottom: calc(var(--tab-h) + var(--safe-b) + 156p
 .set-card .switch-row { padding: 2px 0; }
 .set-card .field select, .set-card .field input[type="text"] { background: var(--surface-2); }
 
+/* Manual location picker: search results under the search box. */
+.loc-results { display: flex; flex-direction: column; gap: 4px; margin-top: 2px; }
+.loc-result { text-align: start; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); border: 1px solid var(--line); color: var(--text); font-size: 15px; cursor: pointer; }
+.loc-result:active { opacity: .7; }
+
 .adhan-item.bad .adhan-info small { color: #E5604D; }
 .adhan-item.bad .adhan-play { opacity: .6; }
 
