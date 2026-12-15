@@ -347,7 +347,6 @@ const ADHANS = [
   { id: 'a9', name: 'مشاري راشد العفاسي', note: 'التسجيل الأول', urls: [AD('a9.mp3')] },
   { id: 'a7', name: 'مشاري راشد العفاسي', note: 'تسجيل آخر', urls: [AD('a7.mp3')] },
   { id: 'a4', name: 'مشاري راشد العفاسي', note: 'تسجيل دبي وان', urls: [AD('a4.mp3')] },
-  { id: 'mishary', name: 'مشاري راشد العفاسي', note: 'تسجيل رابع', urls: [AD('mishary.mp3')] },
   { id: 'a11', name: 'منصور الزهراني', note: '', urls: [AD('a11-mansour-al-zahrani.mp3')] },
   { id: 'a1', name: 'أحمد النفيس', note: '', urls: [AD('a1.mp3')] },
   { id: 'a2', name: 'الحافظ مصطفى أوزجان', note: 'تركيا', urls: [AD('a2.mp3')] },
@@ -356,16 +355,13 @@ const ADHANS = [
   { id: 'a6', name: 'أذان إضافي (a6)', note: 'AlAdhan — تحقّق من المؤذن بالاستماع', urls: [AD('a6.mp3')] },
   { id: 'a8', name: 'أذان إضافي (a8)', note: 'AlAdhan — تحقّق من المؤذن بالاستماع', urls: [AD('a8.mp3')] },
   { id: 'a10', name: 'أذان إضافي (a10)', note: 'AlAdhan — تحقّق من المؤذن بالاستماع', urls: [AD('a10.mp3')] },
-  { id: 'makkah', name: 'أذان الحرم المكي', note: '', urls: [AD('makkah.mp3')] },
-  { id: 'madina', name: 'أذان المسجد النبوي', note: '', urls: [AD('madina.mp3'), AD('madinah.mp3')] },
-  { id: 'aqsa', name: 'أذان المسجد الأقصى', note: '', urls: [AD('alaqsa.mp3')] },
-  { id: 'fajr1', name: 'أذان الفجر', note: 'فيه «الصلاة خير من النوم»', fajr: true, urls: [AD('fajr.mp3')] },
-  { id: 'fajr2', name: 'أذان الفجر، مشاري العفاسي', note: 'فيه «الصلاة خير من النوم»', fajr: true, urls: [AD('fajr_alafasy.mp3')] },
   { id: 'local', name: 'ملف أذان خاص بي', note: 'ضع ملفك في assets/audio/adhan.mp3', urls: ['assets/audio/adhan.mp3'] },
   { id: 'chime', name: 'نغمة تنبيه قصيرة', note: 'تعمل بدون إنترنت', chime: true }
 ];
 const BAD_ADHAN = new Set();
-const adhanById = id => ADHANS.find(a => a.id === id) || ADHANS[0];
+/* Dead CDN entries (makkah/madina/aqsa/fajr/mishary) were removed: they
+   returned 403 and produced silence. Unknown/old ids fall back to a1. */
+const adhanById = id => ADHANS.find(a => a.id === id) || ADHANS.find(a => a.id === 'a1') || ADHANS[0];
 const adhanAudio = new Audio();
 adhanAudio.preload = 'none';
 
