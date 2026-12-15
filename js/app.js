@@ -702,7 +702,11 @@ function scheduleAdhan() {
   if (nx.at - now < 5 * 60 * 1000) preloadAdhan(nx.k === 'fajr' && S.fajrAdhan !== 'same' ? S.fajrAdhan : S.adhanId);
   const wait = Math.min(nx.at - now, 3 * 3600 * 1000);
   adhanTimer = setTimeout(() => {
-    if (Date.now() >= +nx.at - 1500) { lastFired = +nx.at; fireAdhan(nx.k); }
+    /* Inside the Android app the native alarm service is the single
+       adhan player (open or closed, online or offline); the in-app
+       timer only plays in a plain browser. */
+    const nativeApp = !!(window.AnaMuslim && typeof window.AnaMuslim.syncPrayerSettings === 'function');
+    if (!nativeApp && Date.now() >= +nx.at - 1500) { lastFired = +nx.at; fireAdhan(nx.k); }
     scheduleAdhan();
   }, wait);
 }
@@ -1997,7 +2001,18 @@ const RECITALS = [
   { id: 'hudhaifi', name: 'علي الحذيفي', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/ali-hudhaifi/r1/', surahs: ALL114 },
   { id: 'budair', name: 'صلاح البدير', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/salah-budair/r1/', surahs: ALL114 },
   { id: 'basfar', name: 'عبد الله بصفر', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/abdullah-basfar/r1/', surahs: ALL114 },
-  { id: 'qahtani', name: 'خالد القحطاني', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/khalid-qahtani/r1/', surahs: ALL114 }
+  { id: 'qahtani', name: 'خالد القحطاني', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/khalid-qahtani/r1/', surahs: ALL114 },
+  { id: 'luhaidan', name: 'محمد اللحيدان', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/muhammad-luhaidan/r1/', surahs: ALL114 },
+  { id: 'juhani', name: 'عبد الله عواد الجهني', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/abdullah-juhani/r1/', surahs: ALL114 },
+  { id: 'shatri', name: 'شيخ أبو بكر الشاطري', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/abubakr-shatri/r1/', surahs: ALL114 },
+  { id: 'oosi', name: 'عبد الرحمن العوسي', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/abdulrahman-oosi/r1/', surahs: ALL114 },
+  { id: 'sayegh', name: 'توفيق الصايغ', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/tawfeeq-sayegh/r1/', surahs: ALL114 },
+  { id: 'kalbani', name: 'عادل الكلباني', note: 'حفص عن عاصم، مرتّل', base: 'https://cdn.mp3quran.net/audio/adel-kalbani/r1/', surahs: ALL114 },
+  { id: 'sherif', name: 'شريف مصطفى', note: 'تلاوات مختارة',
+    urlMap: Object.fromEntries([13, 15, 19, 20, 31, 32, 53, 55, 56, 57, 60, 61, 62, 63, 64, 65, 66, 67, 71, 75, 76, 77, 89]
+      .map(n => [n, `https://archive.org/download/Sherif-Mostafa/${pad(n, 3)}.mp3`])),
+    surahs: [13, 15, 19, 20, 31, 32, 53, 55, 56, 57, 60, 61, 62, 63, 64, 65, 66, 67, 71, 75, 76, 77, 89],
+    warn: 'تلاوات هذا القارئ المتوفرة هنا ٢٣ سورة فقط، ومصدرها خارجي (archive.org)، فقد لا تعمل دائمًا.' }
 ];
 const recUrl = (rec, n) => rec.urlMap ? rec.urlMap[n] : rec.base + pad(n, 3) + '.mp3';
 
@@ -2190,7 +2205,7 @@ function viewReciters(root) {
   const initial = n => n.replace(/^(ال|عبد ال)/, '').trim().charAt(0) || n.charAt(0);
   root.innerHTML = `<div class="stack">
     <div><h1>القرّاء</h1><p class="muted" style="margin:6px 0 0">اختر الصوت الذي تحبه، وجرّب عيّنة قبل الاختيار.</p></div>
-    <a class="rec-banner" href="#/recitations"><span class="mi">${TOOL_ICONS.recite}</span><span><strong>التلاوات الكاملة</strong><span class="muted">رعد الكردي، إسلام صبحي، هزاع البلوشي، عبد الرحمن مسعد وغيرهم (٢٦ قارئًا)</span></span></a>
+    <a class="rec-banner" href="#/recitations"><span class="mi">${TOOL_ICONS.recite}</span><span><strong>التلاوات الكاملة</strong><span class="muted">رعد الكردي، إسلام صبحي، هزاع البلوشي، عبد الرحمن مسعد وشريف مصطفى وغيرهم (٣٣ قارئًا)</span></span></a>
     <div class="rec-list" id="rec-list"></div>
     <section class="card full-listen">
       <h2>استمع إلى سورة كاملة</h2>
@@ -3615,7 +3630,7 @@ async function viewQuiz(root) {
    Profile ("ملفي"): account, settings, developer, privacy, about
    ===================================================================== */
 const GOOGLE_CLIENT_ID = '124871052169-t1q5cfaln855act6btprksv24bbvgllm.apps.googleusercontent.com';   // Google OAuth Web Client ID — "Sign in with Google"
-const APP_VERSION = '1.3.7';
+const APP_VERSION = '1.3.8';
 const DEV = { name: 'Ali Haj Hussain', phone: '+963956783552', phoneShown: '+963 956 783 552',
   insta: 'https://www.instagram.com/b_xl.rs' };
 

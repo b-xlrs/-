@@ -1,4 +1,4 @@
-const VERSION = 'anamuslim-v3';
+const VERSION = 'anamuslim-v4';
 /* Dedicated cache for user-downloaded audio (adhans + recitations). It is
    never wiped on upgrade — only the app shell cache (VERSION) is. */
 const MEDIA_CACHE = 'ams-media-v1';
